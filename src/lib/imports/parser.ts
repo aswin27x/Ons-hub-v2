@@ -142,15 +142,11 @@ function parseDelimited(text: string, delimiter: string): string[][] {
   return rows;
 }
 
-async function workbookFrom(buffer: Buffer) {
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(buffer as never);
-  return workbook;
+function workbookFrom(buffer: Buffer) {
+  return XLSX.read(buffer, { type: "buffer", cellDates: true, raw: true });
 }
-function worksheetRows(sheet: ExcelJS.Worksheet) {
-  const rows: unknown[][] = [];
-  sheet.eachRow({ includeEmpty: false }, (row) => rows.push((row.values as unknown[]).slice(1)));
-  return rows;
+function worksheetRows(sheet: XLSX.WorkSheet) {
+  return XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "", raw: true }) as unknown[][];
 }
 function findHeader(rows: unknown[][], required: string[][]) {
   for (let index = 0; index < Math.min(rows.length, 18); index++) {
