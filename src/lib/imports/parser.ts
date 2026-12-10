@@ -386,10 +386,10 @@ function parseAmazon(text: string): ParsedImport {
     if (isPrice && isRefund) current.refundAmountPaise -= Math.abs(amount);
     if (/commission|referral fee/i.test(description)) current.commissionPaise += amount;
     else if (/fixed closing|closing fee|per item fee/i.test(description)) current.fixedFeePaise += amount;
-    else if (/easy ship|shipping|postage/i.test(description)) current.shippingFeePaise += amount;
     else if (/\btcs\b/i.test(description)) current.tcsPaise += amount;
     else if (/\btds\b/i.test(description)) current.tdsPaise += amount;
     else if (/igst|cgst|sgst|tax/i.test(description)) current.taxOnFeesPaise += amount;
+    else if (/easy ship|shipping|postage/i.test(description)) current.shippingFeePaise += amount;
     else if (!isPrice) current.otherFeesPaise += amount;
     current.rawData = { ...current.rawData, [`line_${Object.keys(current.rawData).length + 1}`]: raw };
     paymentsMap.set(groupKey, current);
