@@ -3,7 +3,7 @@ import { errorMessage, getImportContext } from "@/lib/imports/server";
 
 type Context = { params: Promise<{ id: string }> };
 const text = (value: unknown) => String(value ?? "").trim();
-const validStatuses = new Set(["unknown", "pending", "processing", "shipped", "delivered", "cancelled", "returned"]);
+const validStatus = (value: string) => /^[a-z][a-z0-9 _-]{0,39}$/.test(value);
 const parseDate = (value: unknown) => {
   const valueText = text(value);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(valueText)) return null;
@@ -26,7 +26,7 @@ export async function PATCH(request: Request, context: Context) {
     const status = text(body.status || "unknown").toLowerCase();
     if (!marketplaceId || !externalOrderId || !orderDate) return NextResponse.json({ error: "Marketplace, order ID and a valid order date are required." }, { status: 400 });
     if (!skuId && !externalSku) return NextResponse.json({ error: "Select a SKU or enter a marketplace SKU." }, { status: 400 });
-    if (!Number.isInteger(quantity) || quantity <= 0 || !Number.isSafeInteger(unitPricePaise) || unitPricePaise < 0 || !validStatuses.has(status)) {
+    if (!Number.isInteger(quantity) || quantity <= 0 || !Number.isSafeInteger(unitPricePaise) || unitPricePaise < 0 || !validStatus(status)) {
       return NextResponse.json({ error: "Enter a valid quantity, unit price and order status." }, { status: 400 });
     }
     const totalPricePaise = quantity * unitPricePaise;
