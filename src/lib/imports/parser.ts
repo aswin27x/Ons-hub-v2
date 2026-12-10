@@ -328,71 +328,103 @@ function parseAmazon(text: string): ParsedImport {
   if (!rows.length) throw new Error("The Amazon settlement file is empty.");
   const headers = rows[0].map(clean);
   const keys = new Set(headers.map(headerKey));
-  if (!keys.has("settlement id") || !keys.has("transaction type") || !keys.has("amount")) throw new Error("This TXT/TSV does not contain the Amazon settlement columns.");
+  if (!keys.has("settlement id") || !keys.has("transaction type") || !keys.has("amount")) {
+    throw new Error("This TXT/TSV does not contain the Amazon settlement columns.");
+  }
   const records = rows.slice(1).map((values) => asRecord(headers, values));
-  const errors: string[] = [], paymentsMap = new Map<string, ParsedPayment>(), settlementsMap = new Map<string, ParsedSettlement>(), ordersMap = new Map<string, ParsedOrder>(), settlementGross = new Map<string, number>();
+  const paymentsMap = new Map<string, ParsedPayment>();
+  const settlementsMap = new Map<string, ParsedSettlement>();
+  const ordersMap = new Map<string, ParsedOrder>();
+  const settlementGross = new Map<string, number>();
+  const settlementNet = new Map<string, number>();
+
   for (const raw of records) {
     const settlementId = pick(raw, "settlement-id");
     if (!settlementId) continue;
-    const start = excelDate(pick(raw, "settlement-start-date"));
-    const end = excelDate(pick(raw, "settlement-end-date"));
-    const payout = excelDate(pick(raw, "deposit-date"));
-    const totalAmount = paise(pick(raw, "total-amount"));
-    if (totalAmount || start || end || payout) {
-      const current = settlementsMap.get(settlementId) || { externalSettlementId: settlementId, periodStart: start, periodEnd: end, grossAmountPaise: 0, deductionsPaise: 0, netAmountPaise: totalAmount, payoutDate: payout, rawData: raw };
-      if (totalAmount) current.netAmountPaise = totalAmount;
-      if (start) current.periodStart = start;
-      if (end) current.periodEnd = end;
-      if (payout) current.payoutDate = payout;
+    const startDate = excelDate(pick(raw, "settlement-start-date"));
+    const endDate = excelDate(pick(raw, "settlement-end-date"));
+    const payoutDate = excelDate(pick(raw, "deposit-date"));
+    const summaryNet = paise(pick(raw, "total-amount"));
+    if (summaryNet || startDate || endDate || payoutDate) {
+      const current = settlementsMap.get(settlementId) || {
+        externalSettlementId: settlementId, periodStart: startDate, periodEnd: endDate,
+        grossAmountPaise: 0, deductionsPaise: 0, netAmountPaise: summaryNet,
+        payoutDate, rawData: raw,
+      };
+      if (summaryNet) current.netAmountPaise = summaryNet;
+      if (startDate) current.periodStart = startDate;
+      if (endDate) current.periodEnd = endDate;
+      if (payoutDate) current.payoutDate = payoutDate;
       settlementsMap.set(settlementId, current);
     }
+
     const transactionType = pick(raw, "transaction-type");
     const amountType = pick(raw, "amount-type");
     const description = pick(raw, "amount-description");
-    const amount = paise(pick(raw, "amount"));
-    const orderId = pick(raw, "order-id") || `ADJ-${settlementId}-${pick(raw, "adjustment-id") || pick(raw, "posted-date") || description || "other"}`;
     if (!transactionType || !amountType) continue;
+
+    const amount = paise(pick(raw, "amount"));
+    const originalOrderId = pick(raw, "order-id");
+    const orderId = originalOrderId || `ADJ-${settlementId}-${pick(raw, "adjustment-id") || pick(raw, "posted-date") || description || "other"}`;
     const itemId = pick(raw, "order-item-code", "merchant-order-item-id");
+    const sku = pick(raw, "sku");
+    const quantity = Math.max(1, Math.round(numeric(pick(raw, "quantity-purchased")) || 1));
     const isPrice = /itemprice/i.test(amountType) && /principal/i.test(description);
     const isRefund = /refund/i.test(transactionType);
-    const isFee = /itemfees|fee|shipping|postage|service|other-transaction/i.test(amountType + " " + description);
     const lineType: ParsedPayment["lineType"] = isRefund ? "return" : /other-transaction/i.test(amountType + " " + transactionType) ? "other" : "order";
-    const key = [orderId, itemId, lineType].join("|");
-    const current = paymentsMap.get(key) || {
+    const groupKey = [orderId, itemId, lineType].join("|");
+    const current = paymentsMap.get(groupKey) || {
       externalOrderId: orderId, externalItemId: itemId, lineType,
-      orderDate: indiaTimestamp(excelDate(pick(raw, "posted-date"))), dueDate: payout,
+      orderDate: indiaTimestamp(excelDate(pick(raw, "posted-date"))), dueDate: payoutDate,
       saleAmountPaise: 0, refundAmountPaise: 0, commissionPaise: 0, fixedFeePaise: 0,
       shippingFeePaise: 0, otherFeesPaise: 0, taxOnFeesPaise: 0, tcsPaise: 0, tdsPaise: 0,
-      netSettlementPaise: 0, productTitle: "", sku: pick(raw, "sku"), quantity: Math.max(1, Math.round(numeric(pick(raw, "quantity-purchased")) || 1)), rawData: {},
+      netSettlementPaise: 0, productTitle: "", sku, quantity, rawData: {},
     };
+
     current.netSettlementPaise += amount;
     if (isPrice && !isRefund) current.saleAmountPaise += amount;
-    if (isRefund && isPrice) current.refundAmountPaise -= Math.abs(amount);
+    if (isPrice && isRefund) current.refundAmountPaise -= Math.abs(amount);
     if (/commission|referral fee/i.test(description)) current.commissionPaise += amount;
     else if (/fixed closing|closing fee|per item fee/i.test(description)) current.fixedFeePaise += amount;
     else if (/easy ship|shipping|postage/i.test(description)) current.shippingFeePaise += amount;
-    else if (/tcs/i.test(description)) current.tcsPaise += amount;
-    else if (/tds/i.test(description)) current.tdsPaise += amount;
+    else if (/\btcs\b/i.test(description)) current.tcsPaise += amount;
+    else if (/\btds\b/i.test(description)) current.tdsPaise += amount;
     else if (/igst|cgst|sgst|tax/i.test(description)) current.taxOnFeesPaise += amount;
-    else if (!isPrice && amountType) current.otherFeesPaise += amount;
+    else if (!isPrice) current.otherFeesPaise += amount;
     current.rawData = { ...current.rawData, [`line_${Object.keys(current.rawData).length + 1}`]: raw };
-    paymentsMap.set(key, current);
-    if (!ordersMap.has(orderId) && !orderId.startsWith("ADJ-")) ordersMap.set(orderId, {
-      externalOrderId: orderId, orderDate: current.orderDate, status: isRefund ? "returned" : "unknown",
-      grossAmountPaise: current.saleAmountPaise, productTitle: "", sku: current.sku,
-      quantity: current.quantity, unitPricePaise: current.saleAmountPaise, rawData: raw,
-    });
-    const settlement = settlementsMap.get(settlementId);
-    if (settlement && !settlement.netAmountPaise) settlement.netAmountPaise += amount;
+    paymentsMap.set(groupKey, current);
+
+    if (isPrice && !isRefund) settlementGross.set(settlementId, (settlementGross.get(settlementId) || 0) + amount);
+    settlementNet.set(settlementId, (settlementNet.get(settlementId) || 0) + amount);
+
+    if (originalOrderId) {
+      const order = ordersMap.get(orderId) || {
+        externalOrderId: orderId, orderDate: current.orderDate, status: "unknown",
+        grossAmountPaise: 0, productTitle: "", sku, quantity, unitPricePaise: 0, rawData: raw,
+      };
+      if (isPrice && !isRefund) order.grossAmountPaise += amount;
+      if (isRefund) order.status = "returned";
+      if (!order.sku && sku) order.sku = sku;
+      if (!order.orderDate) order.orderDate = current.orderDate;
+      order.quantity = Math.max(order.quantity, quantity);
+      order.unitPricePaise = order.grossAmountPaise;
+      ordersMap.set(orderId, order);
+    }
   }
+
   const payments = [...paymentsMap.values()];
   const totals = totalsFor(payments);
   for (const settlement of settlementsMap.values()) {
-    if (!settlement.netAmountPaise) settlement.netAmountPaise = payments.filter((p) => p.externalOrderId.startsWith("ADJ-") ? p.rawData && Object.values(p.rawData).some((r) => r["settlement-id"] === settlement.externalSettlementId) : p.rawData && Object.values(p.rawData).some((r) => r["settlement-id"] === settlement.externalSettlementId)).reduce((sum, p) => sum + p.netSettlementPaise, 0);
+    if (!settlement.netAmountPaise) settlement.netAmountPaise = settlementNet.get(settlement.externalSettlementId) || 0;
     settlement.grossAmountPaise = settlementGross.get(settlement.externalSettlementId) || 0;
     settlement.deductionsPaise = settlement.grossAmountPaise - settlement.netAmountPaise;
   }
-  const result: ParsedImport = { marketplace: "amazon", reportType: "payments", rowCount: records.filter((row) => pick(row, "transaction-type") || pick(row, "total-amount")).length, orders: [...ordersMap.values()], payments, settlements: [...settlementsMap.values()], totals, errors, warnings: [], sample: [] };
+  const result: ParsedImport = {
+    marketplace: "amazon", reportType: "payments",
+    rowCount: records.filter((row) => pick(row, "transaction-type") || pick(row, "total-amount")).length,
+    orders: [...ordersMap.values()], payments, settlements: [...settlementsMap.values()],
+    totals, errors: [], warnings: [], sample: [],
+  };
   result.sample = makeSample(result.orders, payments);
   return result;
 }
