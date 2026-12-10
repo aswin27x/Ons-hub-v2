@@ -94,6 +94,10 @@ const excelDate = (value: unknown): string | null => {
   }
   const text = clean(value);
   if (!text) return null;
+  if (/^\d{5}(?:\.\d+)?$/.test(text) && Number(text) > 20000 && Number(text) < 80000) {
+    const date = new Date(Date.UTC(1899, 11, 30) + Math.round(Number(text) * 86400000));
+    return date.toISOString().slice(0, 10);
+  }
   let match = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
   if (match) return `${match[1]}-${match[2].padStart(2, "0")}-${match[3].padStart(2, "0")}`;
   match = text.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})/);
