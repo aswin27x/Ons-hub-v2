@@ -61,7 +61,8 @@ export async function POST(request: Request) {
     const validRows = Math.max(0, parsed.rowCount - parsed.errors.length);
     if (!validRows) throw new Error("There are no valid data rows to import.");
     const settlementNetPaise = parsed.settlements.reduce((sum, row) => sum + row.netAmountPaise, 0);
-    const controlDifferencePaise = parsed.reportType === "payments" ? Math.abs(parsed.totals.netPaise - settlementNetPaise) : 0;
+    const controlNetPaise = parsed.controlTotals?.netPaise ?? settlementNetPaise;
+    const controlDifferencePaise = parsed.reportType === "payments" ? Math.abs(parsed.totals.netPaise - controlNetPaise) : 0;
     if (controlDifferencePaise > 100) throw new Error("The payment rows do not reconcile to the settlement total within ₹1.00. Import was stopped.");
 
     const jobValues = {
