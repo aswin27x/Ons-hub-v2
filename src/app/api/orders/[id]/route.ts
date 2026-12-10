@@ -1,0 +1,96 @@
+import { NextResponse } from "next/server";
+import { errorMessage, getImportContext } from "@/lib/imports/server";
+
+type Context = { params: Promise<{ id: string }> };
+const text = (value: unknown) => String(value ?? "").trim();
+const validStatuses = new Set(["unknown", "pending", "processing", "shipped", "delivered", "cancelled", "returned"]);
+const parseDate = (value: unknown) => {
+  const valueText = text(value);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(valueText)) return null;
+  const date = new Date(`${valueText}T12:00:00+05:30`);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+};
+
+export async function PATCH(request: Request, context: Context) {
+  try {
+    const { id } = await context.params;
+    const { supabase, workspaceId } = await getImportContext();
+    const body = await request.json();
+    const marketplaceId = text(body.marketplaceId);
+    const externalOrderId = text(body.orderId);
+    const orderDate = parseDate(body.orderDate);
+    const skuId = text(body.skuId) || null;
+    const externalSku = text(body.skuText);
+    const quantity = Number(body.quantity);
+    const unitPricePaise = Number(body.unitPricePaise);
+    const status = text(body.status || "unknown").toLowerCase();
+    if (!marketplaceId || !externalOrderId || !orderDate) return NextResponse.json({ error: "Marketplace, order ID and a valid order date are required." }, { status: 400 });
+    if (!skuId && !externalSku) return NextResponse.json({ error: "Select a SKU or enter a marketplace SKU." }, { status: 400 });
+    if (!Number.isInteger(quantity) || quantity <= 0 || !Number.isSafeInteger(unitPricePaise) || unitPricePaise < 0 || !validStatuses.has(status)) {
+      return NextResponse.json({ error: "Enter a valid quantity, unit price and order status." }, { status: 400 });
+    }
+    const totalPricePaise = quantity * unitPricePaise;
+    if (!Number.isSafeInteger(totalPricePaise)) return NextResponse.json({ error: "Order total is too large." }, { status: 400 });
+    const { data: current, error: currentError } = await supabase.from("orders")
+      .select("id").eq("id", id).eq("workspace_id", workspaceId).maybeSingle();
+    if (currentError) throw new Error(currentError.message);
+    if (!current) return NextResponse.json({ error: "Order not found in this workspace." }, { status: 404 });
+    const { data: items, error: itemsError } = await supabase.from("order_items")
+      .select("id").eq("order_id", id).eq("workspace_id", workspaceId);
+    if (itemsError) throw new Error(itemsError.message);
+    if ((items || []).length > 1) return NextResponse.json({ error: "This order contains multiple SKU lines. Editing multi-item orders is not available yet; no changes were made." }, { status: 409 });
+    const { data: marketplace, error: marketplaceError } = await supabase.from("marketplaces")
+      .select("id").eq("id", marketplaceId).eq("workspace_id", workspaceId).maybeSingle();
+    if (marketplaceError) throw new Error(marketplaceError.message);
+    if (!marketplace) return NextResponse.json({ error: "Choose a marketplace from this workspace." }, { status: 400 });
+    if (skuId) {
+      const { data: sku, error: skuError } = await supabase.from("skus").select("id")
+        .eq("id", skuId).eq("workspace_id", workspaceId).maybeSingle();
+      if (skuError) throw new Error(skuError.message);
+      if (!sku) return NextResponse.json({ error: "The selected SKU is not available in this workspace." }, { status: 400 });
+    }
+    const { error: updateError } = await supabase.from("orders").update({
+      marketplace_id: marketplaceId,
+      external_order_id: externalOrderId,
+      order_date: orderDate,
+      status,
+      gross_amount_paise: totalPricePaise,
+    }).eq("id", id).eq("workspace_id", workspaceId);
+    if (updateError) {
+      if (updateError.code === "23505") return NextResponse.json({ error: "This order ID already exists for the selected marketplace." }, { status: 409 });
+      throw new Error(updateError.message);
+    }
+    const itemPayload = {
+      workspace_id: workspaceId,
+      order_id: id,
+      sku_id: skuId,
+      external_sku: externalSku || null,
+      quantity,
+      unit_price_paise: unitPricePaise,
+      total_price_paise: totalPricePaise,
+    };
+    const itemResult = items?.[0]?.id
+      ? await supabase.from("order_items").update(itemPayload).eq("id", items[0].id).eq("workspace_id", workspaceId)
+      : await supabase.from("order_items").insert(itemPayload);
+    if (itemResult.error) throw new Error(itemResult.error.message);
+    return NextResponse.json({ success: true, id });
+  } catch (error) {
+    const message = errorMessage(error);
+    return NextResponse.json({ error: message }, { status: /sign in|workspace/i.test(message) ? 401 : 400 });
+  }
+}
+
+export async function DELETE(_request: Request, context: Context) {
+  try {
+    const { id } = await context.params;
+    const { supabase, workspaceId } = await getImportContext();
+    const { data, error } = await supabase.from("orders").delete()
+      .eq("id", id).eq("workspace_id", workspaceId).select("id").maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) return NextResponse.json({ error: "Order not found in this workspace." }, { status: 404 });
+    return NextResponse.json({ success: true, id });
+  } catch (error) {
+    const message = errorMessage(error);
+    return NextResponse.json({ error: message }, { status: /sign in|workspace/i.test(message) ? 401 : 400 });
+  }
+}
