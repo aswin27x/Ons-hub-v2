@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import ImportWorkspace from "@/app/components/import-workspace";
+import OrdersWorkspace from "@/app/components/orders-workspace";
 
 const groups = [
   { title: "WORKSPACE", items: ["Overview"] },
