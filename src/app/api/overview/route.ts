@@ -6,9 +6,9 @@ function indiaDate(date = new Date()) {
 }
 function monthStart(date: string) { return `${date.slice(0, 7)}-01`; }
 function daysAgo(date: string, days: number) {
-  const value = new Date(`${date}T00:00:00+05:30`);
-  value.setDate(value.getDate() - days);
-  return indiaDate(value);
+  const value = new Date(`${date}T12:00:00Z`);
+  value.setUTCDate(value.getUTCDate() - days);
+  return value.toISOString().slice(0, 10);
 }
 
 export async function GET() {
