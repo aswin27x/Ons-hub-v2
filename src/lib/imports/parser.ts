@@ -11,7 +11,7 @@ export type ParsedOrder = {
   sku: string;
   quantity: number;
   unitPricePaise: number;
-  rawData: Record<string, string>;
+  rawData: Record<string, unknown>;
 };
 export type ParsedPayment = {
   externalOrderId: string;
@@ -32,7 +32,7 @@ export type ParsedPayment = {
   productTitle: string;
   sku: string;
   quantity: number;
-  rawData: Record<string, string>;
+  rawData: Record<string, unknown>;
 };
 export type ParsedSettlement = {
   externalSettlementId: string;
@@ -42,7 +42,7 @@ export type ParsedSettlement = {
   deductionsPaise: number;
   netAmountPaise: number;
   payoutDate: string | null;
-  rawData: Record<string, string>;
+  rawData: Record<string, unknown>;
 };
 export type ParsedImport = {
   marketplace: ImportMarketplace;
