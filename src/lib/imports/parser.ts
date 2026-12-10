@@ -1,0 +1,411 @@
+import ExcelJS from "exceljs";
+
+export type ImportMarketplace = "flipkart" | "meesho" | "amazon";
+export type ImportReportType = "orders" | "payments";
+export type ParsedOrder = {
+  externalOrderId: string;
+  orderDate: string | null;
+  status: string;
+  grossAmountPaise: number;
+  productTitle: string;
+  sku: string;
+  quantity: number;
+  unitPricePaise: number;
+  rawData: Record<string, string>;
+};
+export type ParsedPayment = {
+  externalOrderId: string;
+  externalItemId: string;
+  lineType: "order" | "return" | "other" | "adjustment";
+  orderDate: string | null;
+  dueDate: string | null;
+  saleAmountPaise: number;
+  refundAmountPaise: number;
+  commissionPaise: number;
+  fixedFeePaise: number;
+  shippingFeePaise: number;
+  otherFeesPaise: number;
+  taxOnFeesPaise: number;
+  tcsPaise: number;
+  tdsPaise: number;
+  netSettlementPaise: number;
+  productTitle: string;
+  sku: string;
+  quantity: number;
+  rawData: Record<string, string>;
+};
+export type ParsedSettlement = {
+  externalSettlementId: string;
+  periodStart: string | null;
+  periodEnd: string | null;
+  grossAmountPaise: number;
+  deductionsPaise: number;
+  netAmountPaise: number;
+  payoutDate: string | null;
+  rawData: Record<string, string>;
+};
+export type ParsedImport = {
+  marketplace: ImportMarketplace;
+  reportType: ImportReportType;
+  rowCount: number;
+  orders: ParsedOrder[];
+  payments: ParsedPayment[];
+  settlements: ParsedSettlement[];
+  totals: { salePaise: number; refundPaise: number; feesPaise: number; netPaise: number };
+  errors: string[];
+  warnings: string[];
+  sample: Array<{ orderId: string; date: string; product: string; amountPaise: number; status: string }>;
+};
+
+const clean = (value: unknown) => String(value ?? "").replace(/^\uFEFF/, "").trim();
+const headerKey = (value: unknown) => clean(value).toLowerCase().replace(/[\r\n]+/g, " ").replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
+const asRecord = (headers: string[], values: unknown[]) => {
+  const row: Record<string, string> = {};
+  headers.forEach((header, index) => { if (header) row[header] = clean(values[index]); });
+  return row;
+};
+const pick = (row: Record<string, string>, ...candidates: string[]) => {
+  const keys = new Map(Object.entries(row).map(([key, value]) => [headerKey(key), value]));
+  for (const candidate of candidates) {
+    const value = keys.get(headerKey(candidate));
+    if (value !== undefined && value !== "") return value;
+  }
+  return "";
+};
+const numeric = (value: unknown) => {
+  if (typeof value === "number") return Number.isFinite(value) ? value : 0;
+  let text = clean(value).replace(/[₹,\s]/g, "");
+  if (!text || text === "-" || /^na$/i.test(text)) return 0;
+  const negative = /^\(.*\)$/.test(text);
+  text = text.replace(/[()]/g, "");
+  const parsed = Number(text);
+  return Number.isFinite(parsed) ? (negative ? -Math.abs(parsed) : parsed) : 0;
+};
+const paise = (value: unknown) => Math.round(numeric(value) * 100);
+const positiveFee = (value: unknown) => {
+  const amount = paise(value);
+  return amount > 0 ? -amount : amount;
+};
+const excelDate = (value: unknown): string | null => {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString().slice(0, 10);
+  if (typeof value === "number" && value > 20000 && value < 80000) {
+    const date = new Date(Date.UTC(1899, 11, 30) + Math.round(value * 86400000));
+    return date.toISOString().slice(0, 10);
+  }
+  const text = clean(value);
+  if (!text) return null;
+  let match = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (match) return `${match[1]}-${match[2].padStart(2, "0")}-${match[3].padStart(2, "0")}`;
+  match = text.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})/);
+  if (match) return `${match[3]}-${match[2].padStart(2, "0")}-${match[1].padStart(2, "0")}`;
+  match = text.match(/^([A-Za-z]{3,})\s+(\d{1,2}),?\s+(\d{4})/);
+  if (match) {
+    const month = new Date(`${match[1]} 1, 2000`).getMonth() + 1;
+    if (month > 0) return `${match[3]}-${String(month).padStart(2, "0")}-${match[2].padStart(2, "0")}`;
+  }
+  match = text.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);
+  if (match) return `${match[3]}-${match[2].padStart(2, "0")}-${match[1].padStart(2, "0")}`;
+  const parsed = new Date(text.replace(/ UTC$/i, "Z"));
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString().slice(0, 10);
+};
+const indiaTimestamp = (date: string | null) => date ? `${date}T00:00:00+05:30` : null;
+const statusOf = (value: string) => {
+  const status = value.toLowerCase();
+  if (/return|rto|rvp|refund/.test(status)) return "returned";
+  if (/cancel/.test(status)) return "cancelled";
+  if (/deliver/.test(status)) return "delivered";
+  if (/ship|dispatch|transit/.test(status)) return "shipped";
+  if (/pending|process|new|packed/.test(status)) return "pending";
+  return status ? status.replace(/\s+/g, "_") : "unknown";
+};
+const feeSum = (...values: unknown[]) => values.reduce<number>((sum, value) => sum + positiveFee(value), 0);
+
+function parseDelimited(text: string, delimiter: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [], cell = "", quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (char === '"') {
+      if (quoted && text[i + 1] === '"') { cell += '"'; i++; }
+      else quoted = !quoted;
+    } else if (char === delimiter && !quoted) {
+      row.push(cell); cell = "";
+    } else if ((char === "\n" || char === "\r") && !quoted) {
+      if (char === "\r" && text[i + 1] === "\n") i++;
+      row.push(cell); cell = "";
+      if (row.some((value) => value.trim() !== "")) rows.push(row);
+      row = [];
+    } else cell += char;
+  }
+  row.push(cell);
+  if (row.some((value) => value.trim() !== "")) rows.push(row);
+  return rows;
+}
+
+async function workbookFrom(buffer: Buffer) {
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(buffer as never);
+  return workbook;
+}
+function worksheetRows(sheet: ExcelJS.Worksheet) {
+  const rows: unknown[][] = [];
+  sheet.eachRow({ includeEmpty: false }, (row) => rows.push((row.values as unknown[]).slice(1)));
+  return rows;
+}
+function findHeader(rows: unknown[][], required: string[][]) {
+  for (let index = 0; index < Math.min(rows.length, 18); index++) {
+    const keys = new Set(rows[index].map(headerKey));
+    if (required.every((group) => group.some((candidate) => keys.has(headerKey(candidate))))) return index;
+  }
+  return -1;
+}
+function rowObjects(rows: unknown[][], headerIndex: number) {
+  const headers = rows[headerIndex].map(clean);
+  return rows.slice(headerIndex + 1).map((values) => asRecord(headers, values));
+}
+function totalsFor(payments: ParsedPayment[]) {
+  return payments.reduce((totals, row) => ({
+    salePaise: totals.salePaise + row.saleAmountPaise,
+    refundPaise: totals.refundPaise + row.refundAmountPaise,
+    feesPaise: totals.feesPaise + row.commissionPaise + row.fixedFeePaise + row.shippingFeePaise + row.otherFeesPaise + row.taxOnFeesPaise + row.tcsPaise + row.tdsPaise,
+    netPaise: totals.netPaise + row.netSettlementPaise,
+  }), { salePaise: 0, refundPaise: 0, feesPaise: 0, netPaise: 0 });
+}
+function makeSample(orders: ParsedOrder[], payments: ParsedPayment[]) {
+  const rows = orders.length ? orders.map((row) => ({ orderId: row.externalOrderId, date: row.orderDate || "", product: row.productTitle || row.sku, amountPaise: row.grossAmountPaise, status: row.status })) : payments.map((row) => ({ orderId: row.externalOrderId, date: row.orderDate || "", product: row.productTitle || row.sku, amountPaise: row.saleAmountPaise || row.netSettlementPaise, status: row.lineType }));
+  return rows.slice(0, 6);
+}
+
+function parseFlipkartOrders(text: string): ParsedImport {
+  const rows = parseDelimited(text, ",");
+  if (!rows.length) throw new Error("The CSV file is empty.");
+  const headerIndex = findHeader(rows, [["order_id", "order id"], ["ordered_on", "order date"], ["order_state", "status"]]);
+  if (headerIndex < 0) throw new Error("This CSV does not look like a Flipkart Orders report. Required columns include order_id, ordered_on and order_state.");
+  const headers = rows[headerIndex].map(clean);
+  const data = rows.slice(headerIndex + 1).filter((values) => values.some((value) => clean(value) !== ""));
+  const errors: string[] = [], orders: ParsedOrder[] = [];
+  const seen = new Set<string>();
+  for (let index = 0; index < data.length; index++) {
+    const raw = asRecord(headers, data[index]);
+    const orderId = pick(raw, "order_id", "order id");
+    if (!orderId) { errors.push(`Row ${headerIndex + index + 2}: missing order_id`); continue; }
+    if (seen.has(orderId)) { errors.push(`Row ${headerIndex + index + 2}: duplicate order_id ${orderId} inside this file`); continue; }
+    seen.add(orderId);
+    const date = excelDate(pick(raw, "ordered_on", "order date"));
+    const amount = paise(pick(raw, "invoice_amount", "invoice amount"));
+    const quantity = Math.max(1, Math.round(numeric(pick(raw, "quantity")) || 1));
+    orders.push({
+      externalOrderId: orderId, orderDate: indiaTimestamp(date), status: statusOf(pick(raw, "order_state", "order state")),
+      grossAmountPaise: amount, productTitle: pick(raw, "product", "product name"), sku: pick(raw, "sku", "seller sku"),
+      quantity, unitPricePaise: Math.round(amount / quantity), rawData: raw,
+    });
+  }
+  const result: ParsedImport = { marketplace: "flipkart", reportType: "orders", rowCount: data.length, orders, payments: [], settlements: [], totals: { salePaise: orders.reduce((s, r) => s + r.grossAmountPaise, 0), refundPaise: 0, feesPaise: 0, netPaise: 0 }, errors, warnings: [], sample: [] };
+  result.sample = makeSample(orders, []);
+  return result;
+}
+
+function parseFlipkartPayments(workbook: ExcelJS.Workbook): ParsedImport {
+  const sheet = workbook.getWorksheet("Orders");
+  if (!sheet) throw new Error("Flipkart payment workbook is missing the Orders sheet.");
+  const rows = worksheetRows(sheet);
+  const headerIndex = findHeader(rows, [["Order ID"], ["Sale Amount (Rs.)", "Sale Amount"], ["Bank Settlement Value (Rs.)", "Bank Settlement Value"]]);
+  if (headerIndex < 0) throw new Error("Could not find the Flipkart payment column headers in the Orders sheet.");
+  const data = rowObjects(rows, headerIndex).filter((row) => pick(row, "Order ID"));
+  const errors: string[] = [], payments: ParsedPayment[] = [], ordersById = new Map<string, ParsedOrder>();
+  for (const [index, raw] of data.entries()) {
+    const orderId = pick(raw, "Order ID");
+    const itemId = pick(raw, "Order item ID", "Order Item ID");
+    const sale = paise(pick(raw, "Sale Amount (Rs.)", "Sale Amount"));
+    const refund = paise(pick(raw, "Refund (Rs.)", "Refund"));
+    const bank = paise(pick(raw, "Bank Settlement Value (Rs.)", "Bank Settlement Value"));
+    const date = excelDate(pick(raw, "Order Date"));
+    const due = excelDate(pick(raw, "Due Date"));
+    if (!orderId) { errors.push(`Data row ${index + 1}: missing Order ID`); continue; }
+    const commission = positiveFee(pick(raw, "Commission (Rs.)", "Commission"));
+    const fixed = positiveFee(pick(raw, "Fixed Fee (Rs.)", "Fixed Fee"));
+    const shipping = feeSum(pick(raw, "Shipping Fee (Rs.)", "Shipping Fee"), pick(raw, "Reverse Shipping Fee (Rs.)", "Reverse Shipping Fee"));
+    const other = feeSum(
+      pick(raw, "Franchise Fee (Rs.)", "Franchise Fee"), pick(raw, "Collection Fee (Rs.)", "Collection Fee"),
+      pick(raw, "Pick And Pack Fee (Rs.)", "Pick And Pack Fee"), pick(raw, "Shopsy Marketing Fee (Rs.)", "Shopsy Marketing Fee"),
+      pick(raw, "Installation Fee (Rs.)", "Installation Fee"), pick(raw, "Tech Visit Fee (Rs.)", "Tech Visit Fee"),
+      pick(raw, "Product Cancellation Fee (Rs.)", "Product Cancellation Fee"), pick(raw, "Protection Fund (Rs.)", "Protection Fund"),
+      pick(raw, "Uninstallation & Packaging Fee (Rs.)", "Uninstallation & Packaging Fee"),
+      pick(raw, "Customer Add-ons Amount Recovery (Rs.)", "Customer Add-ons Amount Recovery"),
+      pick(raw, "Customer Add-ons Amount (Rs.)", "Customer Add-ons Amount")
+    );
+    const tax = positiveFee(pick(raw, "GST on MP Fees (Rs.)", "GST on MP Fees"));
+    const tcs = positiveFee(pick(raw, "TCS (Rs.)", "TCS"));
+    const tds = positiveFee(pick(raw, "Income Tax Credits (Rs.) [TDS]", "TDS (Rs.)", "TDS"));
+    const lineType = refund < 0 || /return/i.test(pick(raw, "Return Type", "Item Return Status")) ? "return" : "order";
+    payments.push({
+      externalOrderId: orderId, externalItemId: itemId, lineType, orderDate: indiaTimestamp(date), dueDate: due,
+      saleAmountPaise: sale, refundAmountPaise: refund, commissionPaise: commission, fixedFeePaise: fixed,
+      shippingFeePaise: shipping, otherFeesPaise: other, taxOnFeesPaise: tax, tcsPaise: tcs, tdsPaise: tds,
+      netSettlementPaise: bank, productTitle: pick(raw, "Product", "Product Name"), sku: pick(raw, "Seller SKU", "SKU"),
+      quantity: Math.max(1, Math.round(numeric(pick(raw, "Quantity")) || 1)), rawData: raw,
+    });
+    if (!ordersById.has(orderId)) ordersById.set(orderId, {
+      externalOrderId: orderId, orderDate: indiaTimestamp(date), status: lineType === "return" ? "returned" : "unknown",
+      grossAmountPaise: sale, productTitle: pick(raw, "Product", "Product Name"), sku: pick(raw, "Seller SKU", "SKU"),
+      quantity: Math.max(1, Math.round(numeric(pick(raw, "Quantity")) || 1)), unitPricePaise: sale, rawData: raw,
+    });
+  }
+  const total = totalsFor(payments);
+  const settlements = new Map<string, ParsedSettlement>();
+  for (const payment of payments) {
+    const date = payment.dueDate;
+    if (!date) continue;
+    const key = `FLIPKART-${date}`;
+    const row = settlements.get(key) || { externalSettlementId: key, periodStart: date, periodEnd: date, grossAmountPaise: 0, deductionsPaise: 0, netAmountPaise: 0, payoutDate: date, rawData: { source: "Flipkart payment report", due_date: date } };
+    row.grossAmountPaise += payment.saleAmountPaise;
+    row.netAmountPaise += payment.netSettlementPaise;
+    row.deductionsPaise = row.grossAmountPaise - row.netAmountPaise;
+    settlements.set(key, row);
+  }
+  const result: ParsedImport = { marketplace: "flipkart", reportType: "payments", rowCount: data.length, orders: [...ordersById.values()], payments, settlements: [...settlements.values()], totals: total, errors, warnings: [], sample: [] };
+  result.sample = makeSample(result.orders, payments);
+  return result;
+}
+
+function parseMeeshoPayments(workbook: ExcelJS.Workbook): ParsedImport {
+  const sheet = workbook.getWorksheet("Order Payments");
+  if (!sheet) throw new Error("Meesho payment workbook is missing the Order Payments sheet.");
+  const rows = worksheetRows(sheet);
+  const headerIndex = findHeader(rows, [["Sub Order No"], ["Final Settlement Amount"], ["Order Date"]]);
+  if (headerIndex < 0) throw new Error("Could not find the Meesho Order Payments column headers.");
+  const data = rowObjects(rows, headerIndex).filter((row) => pick(row, "Sub Order No"));
+  const errors: string[] = [], payments: ParsedPayment[] = [], ordersById = new Map<string, ParsedOrder>();
+  for (const [index, raw] of data.entries()) {
+    const orderId = pick(raw, "Sub Order No");
+    const date = excelDate(pick(raw, "Order Date"));
+    const due = excelDate(pick(raw, "Payment Date"));
+    const sale = paise(pick(raw, "Total Sale Amount (Incl. Shipping & GST)", "Listing Price (Incl. taxes)"));
+    const refund = -Math.abs(paise(pick(raw, "Total Sale Return Amount (Incl. Shipping & GST)")));
+    const net = paise(pick(raw, "Final Settlement Amount"));
+    if (!orderId) { errors.push(`Data row ${index + 1}: missing Sub Order No`); continue; }
+    const commission = positiveFee(pick(raw, "Meesho Commission (Incl. GST)"));
+    const fixed = feeSum(pick(raw, "Meesho gold platform fee (Incl. GST)"), pick(raw, "Meesho mall platform fee (Incl. GST)"), pick(raw, "Return premium (incl GST)"), pick(raw, "Return premium (incl GST) of Return"));
+    const shipping = feeSum(pick(raw, "Shipping Charge (Incl. GST)"), pick(raw, "Return Shipping Charge (Incl. GST)"));
+    const other = feeSum(pick(raw, "Net Other Support Service Charges (Excl. GST)"), pick(raw, "Waivers (Excl. GST)"), pick(raw, "Compensation"), pick(raw, "Recovery"), pick(raw, "Claims"), pick(raw, "Warehousing fee (Incl. GST)"));
+    const tax = positiveFee(pick(raw, "GST on Net Other Support Service Charges"));
+    const tcs = positiveFee(pick(raw, "TCS"));
+    const tds = positiveFee(pick(raw, "TDS"));
+    const status = statusOf(pick(raw, "Live Order Status"));
+    payments.push({
+      externalOrderId: orderId, externalItemId: "", lineType: refund < 0 ? "return" : "order",
+      orderDate: indiaTimestamp(date), dueDate: due, saleAmountPaise: sale, refundAmountPaise: refund,
+      commissionPaise: commission, fixedFeePaise: fixed, shippingFeePaise: shipping, otherFeesPaise: other,
+      taxOnFeesPaise: tax, tcsPaise: tcs, tdsPaise: tds, netSettlementPaise: net,
+      productTitle: pick(raw, "Product Name"), sku: pick(raw, "Supplier SKU"),
+      quantity: Math.max(1, Math.round(numeric(pick(raw, "Quantity")) || 1)), rawData: raw,
+    });
+    if (!ordersById.has(orderId)) ordersById.set(orderId, {
+      externalOrderId: orderId, orderDate: indiaTimestamp(date), status,
+      grossAmountPaise: sale, productTitle: pick(raw, "Product Name"), sku: pick(raw, "Supplier SKU"),
+      quantity: Math.max(1, Math.round(numeric(pick(raw, "Quantity")) || 1)),
+      unitPricePaise: Math.round(sale / Math.max(1, numeric(pick(raw, "Quantity")) || 1)), rawData: raw,
+    });
+  }
+  const totals = totalsFor(payments);
+  const settlements = new Map<string, ParsedSettlement>();
+  for (const payment of payments) {
+    if (!payment.dueDate) continue;
+    const key = `MEESHO-${payment.dueDate}`;
+    const row = settlements.get(key) || { externalSettlementId: key, periodStart: payment.orderDate?.slice(0, 10) || payment.dueDate, periodEnd: payment.orderDate?.slice(0, 10) || payment.dueDate, grossAmountPaise: 0, deductionsPaise: 0, netAmountPaise: 0, payoutDate: payment.dueDate, rawData: { source: "Meesho payment report", payment_date: payment.dueDate } };
+    row.grossAmountPaise += payment.saleAmountPaise;
+    row.netAmountPaise += payment.netSettlementPaise;
+    row.deductionsPaise = row.grossAmountPaise - row.netAmountPaise;
+    settlements.set(key, row);
+  }
+  const result: ParsedImport = { marketplace: "meesho", reportType: "payments", rowCount: data.length, orders: [...ordersById.values()], payments, settlements: [...settlements.values()], totals, errors, warnings: [], sample: [] };
+  result.sample = makeSample(result.orders, payments);
+  return result;
+}
+
+function parseAmazon(text: string): ParsedImport {
+  const rows = parseDelimited(text.replace(/^\uFEFF/, ""), "\t");
+  if (!rows.length) throw new Error("The Amazon settlement file is empty.");
+  const headers = rows[0].map(clean);
+  const keys = new Set(headers.map(headerKey));
+  if (!keys.has("settlement id") || !keys.has("transaction type") || !keys.has("amount")) throw new Error("This TXT/TSV does not contain the Amazon settlement columns.");
+  const records = rows.slice(1).map((values) => asRecord(headers, values));
+  const errors: string[] = [], paymentsMap = new Map<string, ParsedPayment>(), settlementsMap = new Map<string, ParsedSettlement>(), ordersMap = new Map<string, ParsedOrder>();
+  for (const raw of records) {
+    const settlementId = pick(raw, "settlement-id");
+    if (!settlementId) continue;
+    const start = excelDate(pick(raw, "settlement-start-date"));
+    const end = excelDate(pick(raw, "settlement-end-date"));
+    const payout = excelDate(pick(raw, "deposit-date"));
+    const totalAmount = paise(pick(raw, "total-amount"));
+    if (totalAmount || start || end || payout) {
+      const current = settlementsMap.get(settlementId) || { externalSettlementId: settlementId, periodStart: start, periodEnd: end, grossAmountPaise: 0, deductionsPaise: 0, netAmountPaise: totalAmount, payoutDate: payout, rawData: raw };
+      if (totalAmount) current.netAmountPaise = totalAmount;
+      if (start) current.periodStart = start;
+      if (end) current.periodEnd = end;
+      if (payout) current.payoutDate = payout;
+      settlementsMap.set(settlementId, current);
+    }
+    const transactionType = pick(raw, "transaction-type");
+    const amountType = pick(raw, "amount-type");
+    const description = pick(raw, "amount-description");
+    const amount = paise(pick(raw, "amount"));
+    const orderId = pick(raw, "order-id") || `ADJ-${settlementId}-${pick(raw, "adjustment-id") || pick(raw, "posted-date") || description || "other"}`;
+    if (!transactionType || !amountType) continue;
+    const itemId = pick(raw, "order-item-code", "merchant-order-item-id");
+    const isPrice = /itemprice/i.test(amountType) && /principal/i.test(description);
+    const isRefund = /refund/i.test(transactionType);
+    const isFee = /itemfees|fee|shipping|postage|service|other-transaction/i.test(amountType + " " + description);
+    const lineType: ParsedPayment["lineType"] = isRefund ? "return" : isFee && !isPrice ? "other" : "order";
+    const key = [orderId, itemId, lineType].join("|");
+    const current = paymentsMap.get(key) || {
+      externalOrderId: orderId, externalItemId: itemId, lineType,
+      orderDate: indiaTimestamp(excelDate(pick(raw, "posted-date"))), dueDate: payout,
+      saleAmountPaise: 0, refundAmountPaise: 0, commissionPaise: 0, fixedFeePaise: 0,
+      shippingFeePaise: 0, otherFeesPaise: 0, taxOnFeesPaise: 0, tcsPaise: 0, tdsPaise: 0,
+      netSettlementPaise: 0, productTitle: "", sku: pick(raw, "sku"), quantity: Math.max(1, Math.round(numeric(pick(raw, "quantity-purchased")) || 1)), rawData: {},
+    };
+    current.netSettlementPaise += amount;
+    if (isPrice && !isRefund) current.saleAmountPaise += amount;
+    if (isRefund && isPrice) current.refundAmountPaise -= Math.abs(amount);
+    if (/commission|referral fee/i.test(description)) current.commissionPaise += amount;
+    else if (/fixed closing|closing fee|per item fee/i.test(description)) current.fixedFeePaise += amount;
+    else if (/easy ship|shipping|postage/i.test(description)) current.shippingFeePaise += amount;
+    else if (/tcs/i.test(description)) current.tcsPaise += amount;
+    else if (/tds/i.test(description)) current.tdsPaise += amount;
+    else if (/igst|cgst|sgst|tax/i.test(description)) current.taxOnFeesPaise += amount;
+    else if (!isPrice && amountType) current.otherFeesPaise += amount;
+    current.rawData = { ...current.rawData, [`line_${Object.keys(current.rawData).length + 1}`]: raw };
+    paymentsMap.set(key, current);
+    if (!ordersMap.has(orderId) && !orderId.startsWith("ADJ-")) ordersMap.set(orderId, {
+      externalOrderId: orderId, orderDate: current.orderDate, status: isRefund ? "returned" : "unknown",
+      grossAmountPaise: current.saleAmountPaise, productTitle: "", sku: current.sku,
+      quantity: current.quantity, unitPricePaise: current.saleAmountPaise, rawData: raw,
+    });
+    const settlement = settlementsMap.get(settlementId);
+    if (settlement && !settlement.netAmountPaise) settlement.netAmountPaise += amount;
+  }
+  const payments = [...paymentsMap.values()];
+  const totals = totalsFor(payments);
+  for (const settlement of settlementsMap.values()) {
+    if (!settlement.netAmountPaise) settlement.netAmountPaise = payments.filter((p) => p.rawData && Object.values(p.rawData).some((r) => r["settlement-id"] === settlement.externalSettlementId)).reduce((sum, p) => sum + p.netSettlementPaise, 0);
+    settlement.grossAmountPaise = payments.filter((p) => p.lineType === "order" && !p.externalOrderId.startsWith("ADJ-")).reduce((sum, p) => sum + p.saleAmountPaise, 0);
+    settlement.deductionsPaise = settlement.grossAmountPaise - settlement.netAmountPaise;
+  }
+  const result: ParsedImport = { marketplace: "amazon", reportType: "payments", rowCount: records.filter((row) => pick(row, "transaction-type") || pick(row, "total-amount")).length, orders: [...ordersMap.values()], payments, settlements: [...settlementsMap.values()], totals, errors, warnings: [], sample: [] };
+  result.sample = makeSample(result.orders, payments);
+  return result;
+}
+
+export async function parseMarketplaceFile(fileName: string, buffer: Buffer): Promise<ParsedImport> {
+  const extension = fileName.toLowerCase().split(".").pop();
+  if (extension === "csv") return parseFlipkartOrders(buffer.toString("utf8"));
+  if (extension === "txt" || extension === "tsv") return parseAmazon(buffer.toString("utf8"));
+  if (extension === "xlsx" || extension === "xls") {
+    const workbook = await workbookFrom(buffer);
+    if (workbook.getWorksheet("Order Payments")) return parseMeeshoPayments(workbook);
+    if (workbook.getWorksheet("Orders") && workbook.getWorksheet("Summary of report")) return parseFlipkartPayments(workbook);
+    throw new Error("Unrecognized Excel report. Supported workbooks: Flipkart payment report with Orders + Summary of report sheets, or Meesho report with Order Payments sheet.");
+  }
+  throw new Error("Unsupported file type. Upload CSV, XLSX/XLS or Amazon TXT/TSV reports.");
+}
