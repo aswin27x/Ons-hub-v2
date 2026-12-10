@@ -35,7 +35,8 @@ const money = (paise:number | null | undefined) => new Intl.NumberFormat("en-IN"
 const number = (value:number | null | undefined) => new Intl.NumberFormat("en-IN").format(Number(value||0));
 const shortDate = (value:string) => new Intl.DateTimeFormat("en-IN",{day:"numeric",month:"short",timeZone:"Asia/Kolkata"}).format(new Date(value+"T12:00:00+05:30"));
 const monthLabel = (value:string) => new Intl.DateTimeFormat("en-IN",{month:"long",year:"numeric",timeZone:"Asia/Kolkata"}).format(new Date(value+"T12:00:00+05:30"));
-const marketplaceName = (value:string) => ({flipkart:"Flipkart",meesho:"Meesho",amazon:"Amazon"}[value.toLowerCase()] || value);
+const marketplaceNames: Record<string,string> = { flipkart:"Flipkart", meesho:"Meesho", amazon:"Amazon" };
+const marketplaceName = (value:string) => marketplaceNames[value.toLowerCase()] || value;
 const marketplaceTone = (value:string) => value.toLowerCase()==="flipkart"?"flipkart":value.toLowerCase()==="meesho"?"meesho":"amazon";
 
 export default function Home() {
