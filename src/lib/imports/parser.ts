@@ -66,10 +66,13 @@ const asRecord = (headers: string[], values: unknown[]) => {
   return row;
 };
 const pick = (row: Record<string, string>, ...candidates: string[]) => {
-  const keys = new Map(Object.entries(row).map(([key, value]) => [headerKey(key), value]));
+  const entries = Object.entries(row).map(([key, value]) => [headerKey(key), value] as [string, string]);
   for (const candidate of candidates) {
-    const value = keys.get(headerKey(candidate));
-    if (value !== undefined && value !== "") return value;
+    const key = headerKey(candidate);
+    const exact = entries.find(([header, value]) => header === key && value !== "");
+    if (exact) return exact[1];
+    const extended = entries.find(([header, value]) => header.startsWith(key + " ") && value !== "");
+    if (extended) return extended[1];
   }
   return "";
 };
@@ -155,8 +158,11 @@ function worksheetRows(sheet: XLSX.WorkSheet) {
 }
 function findHeader(rows: unknown[][], required: string[][]) {
   for (let index = 0; index < Math.min(rows.length, 18); index++) {
-    const keys = new Set(rows[index].map(headerKey));
-    if (required.every((group) => group.some((candidate) => keys.has(headerKey(candidate))))) return index;
+    const keys = rows[index].map(headerKey);
+    if (required.every((group) => group.some((candidate) => {
+      const key = headerKey(candidate);
+      return keys.some((header) => header === key || header.startsWith(key + " "));
+    }))) return index;
   }
   return -1;
 }
