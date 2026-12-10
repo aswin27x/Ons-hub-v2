@@ -30,7 +30,8 @@ export async function POST(request: Request) {
 
     const validRows = Math.max(0, parsed.rowCount - parsed.errors.length);
     const settlementNetPaise = parsed.settlements.reduce((sum, row) => sum + row.netAmountPaise, 0);
-    const controlDifferencePaise = parsed.reportType === "payments" ? Math.abs(parsed.totals.netPaise - settlementNetPaise) : 0;
+    const controlNetPaise = parsed.controlTotals?.netPaise ?? settlementNetPaise;
+    const controlDifferencePaise = parsed.reportType === "payments" ? Math.abs(parsed.totals.netPaise - controlNetPaise) : 0;
     const warnings = [...parsed.warnings];
     if (controlDifferencePaise > 100) warnings.push("Payment rows differ from the settlement control total by more than ₹1.00. Review the report before importing.");
     else if (controlDifferencePaise > 0) warnings.push("Payment rows differ from the settlement control total by less than ₹1.00, within the allowed tolerance.");
