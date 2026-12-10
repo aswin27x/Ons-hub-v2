@@ -247,10 +247,8 @@ function parseFlipkartPayments(workbook: XLSX.WorkBook): ParsedImport {
       pick(raw, "Pick And Pack Fee (Rs.)", "Pick And Pack Fee"), pick(raw, "Shopsy Marketing Fee (Rs.)", "Shopsy Marketing Fee"),
       pick(raw, "Installation Fee (Rs.)", "Installation Fee"), pick(raw, "Tech Visit Fee (Rs.)", "Tech Visit Fee"),
       pick(raw, "Product Cancellation Fee (Rs.)", "Product Cancellation Fee"), pick(raw, "Protection Fund (Rs.)", "Protection Fund"),
-      pick(raw, "Uninstallation & Packaging Fee (Rs.)", "Uninstallation & Packaging Fee"),
-      pick(raw, "Customer Add-ons Amount Recovery (Rs.)", "Customer Add-ons Amount Recovery"),
-      pick(raw, "Customer Add-ons Amount (Rs.)", "Customer Add-ons Amount")
-    );
+      pick(raw, "Uninstallation & Packaging Fee (Rs.)", "Uninstallation & Packaging Fee")
+    ) + paise(pick(raw, "Customer Add-ons Amount Recovery (Rs.)", "Customer Add-ons Amount Recovery"));
     const tax = positiveFee(pick(raw, "GST on MP Fees (Rs.)", "GST on MP Fees"));
     const tcs = positiveFee(pick(raw, "TCS (Rs.)", "TCS"));
     const tds = positiveFee(pick(raw, "Income Tax Credits (Rs.) [TDS]", "TDS (Rs.)", "TDS"));
@@ -262,11 +260,16 @@ function parseFlipkartPayments(workbook: XLSX.WorkBook): ParsedImport {
       netSettlementPaise: bank, productTitle: pick(raw, "Product", "Product Name"), sku: pick(raw, "Seller SKU", "SKU"),
       quantity: Math.max(1, Math.round(numeric(pick(raw, "Quantity")) || 1)), rawData: raw,
     });
-    if (!ordersById.has(orderId)) ordersById.set(orderId, {
-      externalOrderId: orderId, orderDate: indiaTimestamp(date), status: lineType === "return" ? "returned" : "unknown",
-      grossAmountPaise: sale, productTitle: pick(raw, "Product", "Product Name"), sku: pick(raw, "Seller SKU", "SKU"),
-      quantity: Math.max(1, Math.round(numeric(pick(raw, "Quantity")) || 1)), unitPricePaise: sale, rawData: raw,
-    });
+    const order = ordersById.get(orderId) || {
+      externalOrderId: orderId, orderDate: indiaTimestamp(date), status: "unknown",
+      grossAmountPaise: 0, productTitle: pick(raw, "Product", "Product Name"), sku: pick(raw, "Seller SKU", "SKU"),
+      quantity: 1, unitPricePaise: 0, rawData: raw,
+    };
+    order.grossAmountPaise += sale;
+    if (lineType === "return") order.status = "returned";
+    order.quantity = Math.max(order.quantity, Math.max(1, Math.round(numeric(pick(raw, "Quantity")) || 1)));
+    order.unitPricePaise = Math.round(order.grossAmountPaise / order.quantity);
+    ordersById.set(orderId, order);
   }
   const total = totalsFor(payments);
   const settlements = new Map<string, ParsedSettlement>();
@@ -305,13 +308,16 @@ function parseMeeshoPayments(workbook: XLSX.WorkBook): ParsedImport {
     const commission = positiveFee(pick(raw, "Meesho Commission (Incl. GST)"));
     const fixed = feeSum(pick(raw, "Meesho gold platform fee (Incl. GST)"), pick(raw, "Meesho mall platform fee (Incl. GST)"), pick(raw, "Return premium (incl GST)"), pick(raw, "Return premium (incl GST) of Return"));
     const shipping = feeSum(pick(raw, "Shipping Charge (Incl. GST)"), pick(raw, "Return Shipping Charge (Incl. GST)"));
-    const other = feeSum(pick(raw, "Net Other Support Service Charges (Excl. GST)"), pick(raw, "Waivers (Excl. GST)"), pick(raw, "Compensation"), pick(raw, "Recovery"), pick(raw, "Claims"), pick(raw, "Warehousing fee (Incl. GST)"));
+    const other = positiveFee(pick(raw, "Net Other Support Service Charges (Excl. GST)"))
+      + paise(pick(raw, "Waivers (Excl. GST)")) + paise(pick(raw, "Compensation"))
+      + paise(pick(raw, "Recovery")) + paise(pick(raw, "Claims"))
+      + positiveFee(pick(raw, "Warehousing fee (Incl. GST)"));
     const tax = positiveFee(pick(raw, "GST on Net Other Support Service Charges"));
     const tcs = positiveFee(pick(raw, "TCS"));
     const tds = positiveFee(pick(raw, "TDS"));
     const status = statusOf(pick(raw, "Live Order Status"));
     payments.push({
-      externalOrderId: orderId, externalItemId: "", lineType: refund < 0 ? "return" : "order",
+      externalOrderId: orderId, externalItemId: "", lineType: refund < 0 || status === "returned" ? "return" : "order",
       orderDate: indiaTimestamp(date), dueDate: due, saleAmountPaise: sale, refundAmountPaise: refund,
       commissionPaise: commission, fixedFeePaise: fixed, shippingFeePaise: shipping, otherFeesPaise: other,
       taxOnFeesPaise: tax, tcsPaise: tcs, tdsPaise: tds, netSettlementPaise: net,
