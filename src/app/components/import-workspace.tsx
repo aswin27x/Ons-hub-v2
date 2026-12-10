@@ -30,7 +30,8 @@ type ImportJob = {
 };
 const money = (paise: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(paise || 0) / 100);
 const dateTime = (value: string) => new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" }).format(new Date(value));
-const marketplaceLabel = (value: string) => ({ flipkart: "Flipkart", meesho: "Meesho", amazon: "Amazon" }[value] || value);
+const marketplaceNames: Record<string, string> = { flipkart: "Flipkart", meesho: "Meesho", amazon: "Amazon" };
+const marketplaceLabel = (value: string) => marketplaceNames[value] || value;
 const reportLabel = (value: string) => value === "orders" ? "Orders report" : "Payments / settlement";
 const statusLabel = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 
