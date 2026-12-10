@@ -330,7 +330,7 @@ function parseAmazon(text: string): ParsedImport {
   const keys = new Set(headers.map(headerKey));
   if (!keys.has("settlement id") || !keys.has("transaction type") || !keys.has("amount")) throw new Error("This TXT/TSV does not contain the Amazon settlement columns.");
   const records = rows.slice(1).map((values) => asRecord(headers, values));
-  const errors: string[] = [], paymentsMap = new Map<string, ParsedPayment>(), settlementsMap = new Map<string, ParsedSettlement>(), ordersMap = new Map<string, ParsedOrder>();
+  const errors: string[] = [], paymentsMap = new Map<string, ParsedPayment>(), settlementsMap = new Map<string, ParsedSettlement>(), ordersMap = new Map<string, ParsedOrder>(), settlementGross = new Map<string, number>();
   for (const raw of records) {
     const settlementId = pick(raw, "settlement-id");
     if (!settlementId) continue;
@@ -356,7 +356,7 @@ function parseAmazon(text: string): ParsedImport {
     const isPrice = /itemprice/i.test(amountType) && /principal/i.test(description);
     const isRefund = /refund/i.test(transactionType);
     const isFee = /itemfees|fee|shipping|postage|service|other-transaction/i.test(amountType + " " + description);
-    const lineType: ParsedPayment["lineType"] = isRefund ? "return" : isFee && !isPrice ? "other" : "order";
+    const lineType: ParsedPayment["lineType"] = isRefund ? "return" : /other-transaction/i.test(amountType + " " + transactionType) ? "other" : "order";
     const key = [orderId, itemId, lineType].join("|");
     const current = paymentsMap.get(key) || {
       externalOrderId: orderId, externalItemId: itemId, lineType,
@@ -388,8 +388,8 @@ function parseAmazon(text: string): ParsedImport {
   const payments = [...paymentsMap.values()];
   const totals = totalsFor(payments);
   for (const settlement of settlementsMap.values()) {
-    if (!settlement.netAmountPaise) settlement.netAmountPaise = payments.filter((p) => p.rawData && Object.values(p.rawData).some((r) => r["settlement-id"] === settlement.externalSettlementId)).reduce((sum, p) => sum + p.netSettlementPaise, 0);
-    settlement.grossAmountPaise = payments.filter((p) => p.lineType === "order" && !p.externalOrderId.startsWith("ADJ-")).reduce((sum, p) => sum + p.saleAmountPaise, 0);
+    if (!settlement.netAmountPaise) settlement.netAmountPaise = payments.filter((p) => p.externalOrderId.startsWith("ADJ-") ? p.rawData && Object.values(p.rawData).some((r) => r["settlement-id"] === settlement.externalSettlementId) : p.rawData && Object.values(p.rawData).some((r) => r["settlement-id"] === settlement.externalSettlementId)).reduce((sum, p) => sum + p.netSettlementPaise, 0);
+    settlement.grossAmountPaise = settlementGross.get(settlement.externalSettlementId) || 0;
     settlement.deductionsPaise = settlement.grossAmountPaise - settlement.netAmountPaise;
   }
   const result: ParsedImport = { marketplace: "amazon", reportType: "payments", rowCount: records.filter((row) => pick(row, "transaction-type") || pick(row, "total-amount")).length, orders: [...ordersMap.values()], payments, settlements: [...settlementsMap.values()], totals, errors, warnings: [], sample: [] };
