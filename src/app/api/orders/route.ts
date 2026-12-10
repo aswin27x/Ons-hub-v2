@@ -16,7 +16,7 @@ const dateToIso = (value: unknown) => {
   const date = new Date(`${text}T12:00:00+05:30`);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 };
-const orderStatuses = new Set(["unknown", "pending", "processing", "shipped", "delivered", "cancelled", "returned"]);
+const validStatus = (value: string) => /^[a-z][a-z0-9 _-]{0,39}$/.test(value);
 
 async function validateReferences(supabase: Awaited<ReturnType<typeof getImportContext>>["supabase"], workspaceId: string, marketplaceId: string, skuId: string | null) {
   const { data: marketplace, error: marketplaceError } = await supabase.from("marketplaces").select("id").eq("id", marketplaceId).eq("workspace_id", workspaceId).maybeSingle();
@@ -87,7 +87,7 @@ export async function POST(request: Request) {
     const status = normalizeText(body.status || "unknown").toLowerCase();
     if (!marketplaceId || !externalOrderId || !orderDate) return NextResponse.json({ error: "Marketplace, order ID and a valid order date are required." }, { status: 400 });
     if (!skuId && !externalSku) return NextResponse.json({ error: "Select a SKU or enter a marketplace SKU." }, { status: 400 });
-    if (!quantity || unitPricePaise < 0 || !orderStatuses.has(status)) return NextResponse.json({ error: "Enter a valid quantity, unit price and order status." }, { status: 400 });
+    if (!quantity || unitPricePaise < 0 || !validStatus(status)) return NextResponse.json({ error: "Enter a valid quantity, unit price and order status." }, { status: 400 });
     await validateReferences(supabase, workspaceId, marketplaceId, skuId);
     const totalPricePaise = quantity * unitPricePaise;
     if (!Number.isSafeInteger(totalPricePaise)) return NextResponse.json({ error: "Order total is too large." }, { status: 400 });
