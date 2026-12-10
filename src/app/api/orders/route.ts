@@ -66,7 +66,7 @@ export async function GET(request: Request) {
         sku: item.sku_id ? skuMap.get(item.sku_id) || null : null,
       })),
     }));
-    return NextResponse.json({ orders: result, total: result.length, limit: 150 });
+    return NextResponse.json({ orders: result, marketplaces: marketplacesResult.data || [], skus: skusResult.data || [], total: result.length, limit: 150 });
   } catch (error) {
     const message = errorMessage(error);
     return NextResponse.json({ error: message }, { status: /sign in|workspace/i.test(message) ? 401 : 500 });
