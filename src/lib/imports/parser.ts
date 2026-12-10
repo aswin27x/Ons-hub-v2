@@ -201,8 +201,8 @@ function parseFlipkartOrders(text: string): ParsedImport {
   return result;
 }
 
-function parseFlipkartPayments(workbook: ExcelJS.Workbook): ParsedImport {
-  const sheet = workbook.getWorksheet("Orders");
+function parseFlipkartPayments(workbook: XLSX.WorkBook): ParsedImport {
+  const sheet = workbook.Sheets["Orders"];
   if (!sheet) throw new Error("Flipkart payment workbook is missing the Orders sheet.");
   const rows = worksheetRows(sheet);
   const headerIndex = findHeader(rows, [["Order ID"], ["Sale Amount (Rs.)", "Sale Amount"], ["Bank Settlement Value (Rs.)", "Bank Settlement Value"]]);
@@ -264,8 +264,8 @@ function parseFlipkartPayments(workbook: ExcelJS.Workbook): ParsedImport {
   return result;
 }
 
-function parseMeeshoPayments(workbook: ExcelJS.Workbook): ParsedImport {
-  const sheet = workbook.getWorksheet("Order Payments");
+function parseMeeshoPayments(workbook: XLSX.WorkBook): ParsedImport {
+  const sheet = workbook.Sheets["Order Payments"];
   if (!sheet) throw new Error("Meesho payment workbook is missing the Order Payments sheet.");
   const rows = worksheetRows(sheet);
   const headerIndex = findHeader(rows, [["Sub Order No"], ["Final Settlement Amount"], ["Order Date"]]);
@@ -398,9 +398,9 @@ export async function parseMarketplaceFile(fileName: string, buffer: Buffer): Pr
   if (extension === "csv") return parseFlipkartOrders(buffer.toString("utf8"));
   if (extension === "txt" || extension === "tsv") return parseAmazon(buffer.toString("utf8"));
   if (extension === "xlsx" || extension === "xls") {
-    const workbook = await workbookFrom(buffer);
-    if (workbook.getWorksheet("Order Payments")) return parseMeeshoPayments(workbook);
-    if (workbook.getWorksheet("Orders") && workbook.getWorksheet("Summary of report")) return parseFlipkartPayments(workbook);
+    const workbook = workbookFrom(buffer);
+    if (workbook.Sheets["Order Payments"]) return parseMeeshoPayments(workbook);
+    if (workbook.Sheets["Orders"] && workbook.Sheets["Summary of report"]) return parseFlipkartPayments(workbook);
     throw new Error("Unrecognized Excel report. Supported workbooks: Flipkart payment report with Orders + Summary of report sheets, or Meesho report with Order Payments sheet.");
   }
   throw new Error("Unsupported file type. Upload CSV, XLSX/XLS or Amazon TXT/TSV reports.");
