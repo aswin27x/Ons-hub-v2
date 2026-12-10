@@ -1,4 +1,4 @@
-import ExcelJS from "exceljs";
+import * as XLSX from "xlsx";
 
 export type ImportMarketplace = "flipkart" | "meesho" | "amazon";
 export type ImportReportType = "orders" | "payments";
