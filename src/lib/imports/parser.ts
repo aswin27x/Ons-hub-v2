@@ -52,6 +52,7 @@ export type ParsedImport = {
   payments: ParsedPayment[];
   settlements: ParsedSettlement[];
   totals: { salePaise: number; refundPaise: number; feesPaise: number; netPaise: number };
+  controlTotals?: { netPaise?: number };
   errors: string[];
   warnings: string[];
   sample: Array<{ orderId: string; date: string; product: string; amountPaise: number; status: string }>;
@@ -163,6 +164,22 @@ function rowObjects(rows: unknown[][], headerIndex: number) {
   const headers = rows[headerIndex].map(clean);
   return rows.slice(headerIndex + 1).map((values) => asRecord(headers, values));
 }
+function findLabeledAmount(sheet: XLSX.WorkSheet | undefined, labels: string[]) {
+  if (!sheet) return null;
+  const rows = worksheetRows(sheet);
+  const wanted = labels.map(headerKey);
+  for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
+    for (let column = 0; column < rows[rowIndex].length; column++) {
+      const label = headerKey(rows[rowIndex][column]);
+      if (!label || !wanted.some((candidate) => label.includes(candidate))) continue;
+      for (let offset = 1; offset <= 4; offset++) {
+        const value = rows[rowIndex][column + offset];
+        if (value !== undefined && clean(value) !== "" && Number.isFinite(numeric(value))) return paise(value);
+      }
+    }
+  }
+  return null;
+}
 function totalsFor(payments: ParsedPayment[]) {
   return payments.reduce((totals, row) => ({
     salePaise: totals.salePaise + row.saleAmountPaise,
@@ -263,7 +280,8 @@ function parseFlipkartPayments(workbook: XLSX.WorkBook): ParsedImport {
     row.deductionsPaise = row.grossAmountPaise - row.netAmountPaise;
     settlements.set(key, row);
   }
-  const result: ParsedImport = { marketplace: "flipkart", reportType: "payments", rowCount: data.length, orders: [...ordersById.values()], payments, settlements: [...settlements.values()], totals: total, errors, warnings: [], sample: [] };
+  const summaryNet = findLabeledAmount(workbook.Sheets["Summary of report"], ["bank settlement value", "net settlement", "net payable", "total settlement"]);
+  const result: ParsedImport = { marketplace: "flipkart", reportType: "payments", rowCount: data.length, orders: [...ordersById.values()], payments, settlements: [...settlements.values()], totals: total, ...(summaryNet !== null ? { controlTotals: { netPaise: summaryNet } } : {}), errors, warnings: [], sample: [] };
   result.sample = makeSample(result.orders, payments);
   return result;
 }
@@ -423,7 +441,7 @@ function parseAmazon(text: string): ParsedImport {
     marketplace: "amazon", reportType: "payments",
     rowCount: records.filter((row) => pick(row, "transaction-type") || pick(row, "total-amount")).length,
     orders: [...ordersMap.values()], payments, settlements: [...settlementsMap.values()],
-    totals, errors: [], warnings: [], sample: [],
+    totals, controlTotals: { netPaise: [...settlementsMap.values()].reduce((sum, row) => sum + row.netAmountPaise, 0) }, errors: [], warnings: [], sample: [],
   };
   result.sample = makeSample(result.orders, payments);
   return result;
