@@ -121,8 +121,11 @@ export async function POST(request: Request) {
       total_price_paise: totalPricePaise,
     });
     if (itemError) {
-      await supabase.from("orders").delete().eq("id", order.id).eq("workspace_id", workspaceId);
-      throw new Error(itemError.message);
+      const { error: rollbackError } = await supabase.from("orders").delete().eq("id", order.id).eq("workspace_id", workspaceId);
+      if (rollbackError) {
+        throw new Error(`Order item save failed: ${itemError.message}. Automatic cleanup also failed: ${rollbackError.message}. Order ${order.id} may need review.`);
+      }
+      throw new Error(`Order item save failed; the new order was rolled back. ${itemError.message}`);
     }
     return NextResponse.json({ success: true, id: order.id }, { status: 201 });
   } catch (error) {
