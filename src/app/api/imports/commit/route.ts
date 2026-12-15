@@ -120,6 +120,7 @@ export async function POST(request: Request) {
         if (error) throw new Error(error.message);
         for (const row of data || []) orderIds.set(row.external_order_id, row.id);
         createdOrders += batch.length;
+        partialProgress.ordersUpserted += batch.length;
       }
     } else {
       const externalIds = [...new Set(rows.map((row) => row.externalOrderId))];
@@ -136,6 +137,7 @@ export async function POST(request: Request) {
         if (error) throw new Error(error.message);
         for (const row of data || []) existingOrders.set(row.external_order_id, row.id);
         createdOrders += batch.length;
+        partialProgress.ordersUpserted += batch.length;
       }
       for (const [id, orderId] of existingOrders) orderIds.set(id, orderId);
     }
