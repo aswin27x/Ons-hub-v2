@@ -41,8 +41,8 @@ const failureSummary = (job: ImportJob) => {
   const entry = job.error_summary?.find((item): item is Exclude<ImportError, string> => typeof item !== "string" && Boolean(item.message));
   if (!entry) return "Import failed. Review the report and retry.";
   const partial = entry.partial;
-  const saved = partial ? [partial.ordersUpserted, partial.orderItemsUpserted, partial.paymentRowsUpserted, partial.settlementsUpserted].reduce((sum, value) => sum + Number(value || 0), 0) : 0;
-  return saved > 0 ? `${entry.message} · Partial writes: ${partial?.ordersUpserted || 0} orders, ${partial?.orderItemsUpserted || 0} items, ${partial?.paymentRowsUpserted || 0} payment rows, ${partial?.settlementsUpserted || 0} settlements. Retry is safe for the same file.` : entry.message || "Import failed.";
+  const saved = partial ? [partial.ordersUpserted, partial.orderItemsUpserted, partial.paymentRowsUpserted, partial.settlementsUpserted].reduce<number>((sum, value) => sum + Number(value || 0), 0) : 0;
+  return saved > 0 ? `${entry.message} · Partial writes: ${partial?.ordersUpserted || 0} orders, ${partial?.orderItemsUpserted || 0} items, ${partial?.paymentRowsUpserted || 0} payment rows, ${partial?.settlementsUpserted || 0} settlements. Retry only after checking that another import of this file is not still running; review item and settlement rows for duplicates.` : entry.message || "Import failed.";
 };
 
 export default function ImportWorkspace() {
