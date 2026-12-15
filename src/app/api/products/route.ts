@@ -27,7 +27,7 @@ export async function GET() {
     return NextResponse.json({ items, total: items.length });
   } catch (error) {
     const message = errorMessage(error);
-    return NextResponse.json({ error: message }, { status: /sign in|workspace/i.test(message) ? 401 : 500 });
+    return NextResponse.json({ error: message }, { status: /sign in|workspace|auth session|unauthorized/i.test(message) ? 401 : 500 });
   }
 }
 
@@ -53,6 +53,6 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ success: true, skuId });
   } catch (error) {
     const message = errorMessage(error);
-    return NextResponse.json({ error: message }, { status: /sign in|workspace/i.test(message) ? 401 : 400 });
+    return NextResponse.json({ error: message }, { status: /sign in|workspace|auth session|unauthorized/i.test(message) ? 401 : 400 });
   }
 }
