@@ -295,7 +295,7 @@ function parseFlipkartPayments(workbook: XLSX.WorkBook): ParsedImport {
     row.deductionsPaise = row.grossAmountPaise - row.netAmountPaise;
     settlements.set(key, row);
   }
-  const summaryNet = findLabeledAmount(workbook.Sheets["Summary of report"], ["bank settlement value", "net settlement", "net payable", "total settlement"]);
+  const summaryNet = findLabeledAmount(workbook.Sheets["Summary of report"], ["orders"]);
   const result: ParsedImport = { marketplace: "flipkart", reportType: "payments", rowCount: data.length, orders: [...ordersById.values()], payments, settlements: [...settlements.values()], totals: total, ...(summaryNet !== null ? { controlTotals: { netPaise: summaryNet } } : {}), errors, warnings: [], sample: [] };
   result.sample = makeSample(result.orders, payments);
   return result;
