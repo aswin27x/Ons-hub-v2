@@ -79,7 +79,7 @@ export async function PATCH(request: Request, context: Context) {
     return NextResponse.json({ success: true, id });
   } catch (error) {
     const message = errorMessage(error);
-    return NextResponse.json({ error: message }, { status: /sign in|workspace/i.test(message) ? 401 : 400 });
+    return NextResponse.json({ error: message }, { status: /sign in|workspace|auth session|unauthorized/i.test(message) ? 401 : 400 });
   }
 }
 
@@ -94,6 +94,6 @@ export async function DELETE(_request: Request, context: Context) {
     return NextResponse.json({ success: true, id });
   } catch (error) {
     const message = errorMessage(error);
-    return NextResponse.json({ error: message }, { status: /sign in|workspace/i.test(message) ? 401 : 400 });
+    return NextResponse.json({ error: message }, { status: /sign in|workspace|auth session|unauthorized/i.test(message) ? 401 : 400 });
   }
 }
