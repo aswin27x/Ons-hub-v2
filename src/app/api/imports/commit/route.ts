@@ -258,7 +258,7 @@ export async function POST(request: Request) {
         ],
       }).eq("id", jobId);
     }
-    const status = /sign in|workspace/i.test(message) ? 401 : /larger than/i.test(message) ? 413 : 400;
+    const status = /sign in|workspace|auth session|unauthorized/i.test(message) ? 401 : /larger than/i.test(message) ? 413 : 400;
     return NextResponse.json({ error: message }, { status });
   }
 }
