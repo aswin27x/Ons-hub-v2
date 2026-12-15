@@ -196,7 +196,7 @@ function findLabeledAmount(sheet: XLSX.WorkSheet | undefined, labels: string[]) 
   for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
     for (let column = 0; column < rows[rowIndex].length; column++) {
       const label = headerKey(rows[rowIndex][column]);
-      if (!label || !wanted.some((candidate) => label.includes(candidate))) continue;
+      if (!label || !wanted.some((candidate) => label === candidate)) continue;
       for (let offset = 1; offset <= 4; offset++) {
         const value = rows[rowIndex][column + offset];
         if (value !== undefined && /^-?\(?\d[\d,]*(?:\.\d+)?\)?$/.test(clean(value).replace(/[₹\s]/g, ""))) return paise(value);
