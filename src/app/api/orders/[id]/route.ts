@@ -5,10 +5,13 @@ type Context = { params: Promise<{ id: string }> };
 const text = (value: unknown) => String(value ?? "").trim();
 const validStatus = (value: string) => /^[a-z][a-z0-9 _-]{0,39}$/.test(value);
 const parseDate = (value: unknown) => {
-  const valueText = text(value);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(valueText)) return null;
-  const date = new Date(`${valueText}T12:00:00+05:30`);
-  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+  const text = normalizeText(value);
+  const match = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return null;
+  const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+  const calendarDate = new Date(Date.UTC(year, month - 1, day));
+  if (calendarDate.getUTCFullYear() !== year || calendarDate.getUTCMonth() !== month - 1 || calendarDate.getUTCDate() !== day) return null;
+  return new Date(text + "T12:00:00+05:30").toISOString();
 };
 
 export async function PATCH(request: Request, context: Context) {
