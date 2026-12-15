@@ -122,7 +122,7 @@ export default function ImportWorkspace() {
         <h2>Import reports</h2>
         <p>Upload a marketplace report, review the detected rows and totals, then confirm before anything is saved.</p>
       </div>
-      <div className="import-security"><span className="import-security-icon">✓</span><span><b>Safe re-uploads</b><small>Same file is recognised by its SHA-256 fingerprint.</small></span></div>
+      <div className="import-security"><span className="import-security-icon">✓</span><span><b>Duplicate file detection</b><small>Completed files are blocked. Check failed imports before retrying.</small></span></div>
     </section>
 
     <section className="panel import-upload-panel">
