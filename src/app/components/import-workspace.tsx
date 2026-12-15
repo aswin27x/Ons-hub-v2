@@ -23,11 +23,12 @@ type Preview = {
   existingJob: { id: string; status: string; imported_count: number; created_at: string } | null;
   canImport: boolean;
 };
+type ImportError = string | { message?: string; partial?: { ordersUpserted?: number; orderItemsUpserted?: number; paymentRowsUpserted?: number; settlementsUpserted?: number } };
 type ImportJob = {
   id: string; file_name: string; report_type: string; status: string; row_count: number;
   imported_count: number; error_count: number; created_at: string;
   marketplaces?: { display_name: string; code: string } | null;
-  error_summary?: Array<string | { message?: string; partial?: { ordersUpserted?: number; orderItemsUpserted?: number; paymentRowsUpserted?: number; settlementsUpserted?: number } }>;
+  error_summary?: ImportError[];
 };
 const money = (paise: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(paise || 0) / 100);
 const dateTime = (value: string) => new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" }).format(new Date(value));
@@ -37,7 +38,7 @@ const reportLabel = (value: string) => value === "orders" ? "Orders report" : "P
 const statusLabel = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 const failureSummary = (job: ImportJob) => {
   if (job.status !== "failed") return "";
-  const entry = job.error_summary?.find((item): item is Exclude<typeof item, string> => typeof item !== "string" && Boolean(item.message));
+  const entry = job.error_summary?.find((item): item is Exclude<ImportError, string> => typeof item !== "string" && Boolean(item.message));
   if (!entry) return "Import failed. Review the report and retry.";
   const partial = entry.partial;
   const saved = partial ? [partial.ordersUpserted, partial.orderItemsUpserted, partial.paymentRowsUpserted, partial.settlementsUpserted].reduce((sum, value) => sum + Number(value || 0), 0) : 0;
