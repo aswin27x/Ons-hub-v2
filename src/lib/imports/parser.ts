@@ -90,29 +90,35 @@ const positiveFee = (value: unknown) => {
   const amount = paise(value);
   return amount > 0 ? -amount : amount;
 };
+const validCalendarDate = (year: number, month: number, day: number) => {
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+};
+const formatDate = (year: number, month: number, day: number): string | null =>
+  validCalendarDate(year, month, day)
+    ? String(year).padStart(4, "0") + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0")
+    : null;
 const excelDate = (value: unknown): string | null => {
   if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString().slice(0, 10);
   if (typeof value === "number" && value > 20000 && value < 80000) {
     const date = new Date(Date.UTC(1899, 11, 30) + Math.round(value * 86400000));
-    return date.toISOString().slice(0, 10);
+    return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10);
   }
   const text = clean(value);
   if (!text) return null;
   if (/^\d{5}(?:\.\d+)?$/.test(text) && Number(text) > 20000 && Number(text) < 80000) {
     const date = new Date(Date.UTC(1899, 11, 30) + Math.round(Number(text) * 86400000));
-    return date.toISOString().slice(0, 10);
+    return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10);
   }
-  let match = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  if (match) return `${match[1]}-${match[2].padStart(2, "0")}-${match[3].padStart(2, "0")}`;
-  match = text.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})/);
-  if (match) return `${match[3]}-${match[2].padStart(2, "0")}-${match[1].padStart(2, "0")}`;
+  let match = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:$|[T\s])/);
+  if (match) return formatDate(Number(match[1]), Number(match[2]), Number(match[3]));
+  match = text.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?:$|[T\s])/);
+  if (match) return formatDate(Number(match[3]), Number(match[2]), Number(match[1]));
   match = text.match(/^([A-Za-z]{3,})\s+(\d{1,2}),?\s+(\d{4})/);
   if (match) {
-    const month = new Date(`${match[1]} 1, 2000`).getMonth() + 1;
-    if (month > 0) return `${match[3]}-${String(month).padStart(2, "0")}-${match[2].padStart(2, "0")}`;
+    const month = new Date(match[1] + " 1, 2000").getMonth() + 1;
+    return month > 0 ? formatDate(Number(match[3]), month, Number(match[2])) : null;
   }
-  match = text.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);
-  if (match) return `${match[3]}-${match[2].padStart(2, "0")}-${match[1].padStart(2, "0")}`;
   const parsed = new Date(text.replace(/ UTC$/i, "Z"));
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString().slice(0, 10);
 };
