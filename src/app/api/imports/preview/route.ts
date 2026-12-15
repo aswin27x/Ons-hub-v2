@@ -7,6 +7,7 @@ export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   try {
+    const { supabase, workspaceId } = await getImportContext();
     const form = await request.formData();
     const file = form.get("file");
     if (!file || typeof file === "string" || typeof file.arrayBuffer !== "function") {
@@ -18,7 +19,6 @@ export async function POST(request: Request) {
     const buffer = Buffer.from(await file.arrayBuffer());
     const fileSha256 = createHash("sha256").update(buffer).digest("hex");
     const parsed = await parseMarketplaceFile(file.name, buffer);
-    const { supabase, workspaceId } = await getImportContext();
     const { data: existing, error: existingError } = await supabase
       .from("import_jobs")
       .select("id,file_name,status,row_count,imported_count,error_count,created_at")
