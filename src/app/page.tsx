@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import ImportWorkspace from "@/app/components/import-workspace";
 import OrdersWorkspace from "@/app/components/orders-workspace";
 import ProductsWorkspace from "@/app/components/products-workspace";
+import FinanceWorkspace from "@/app/components/finance-workspace";
 
 const groups = [
   { title: "WORKSPACE", items: ["Overview"] },
@@ -144,7 +145,7 @@ export default function Home() {
             </section>
           </div>
           <section className="panel profit-strip"><div><span className="eyebrow">THIS MONTH</span><h2>Profit breakdown</h2><p>Calculated from your existing finance views.</p></div><div className="profit-metrics"><div><small>Product cost</small><b>{pnl?money(pnl.cogs_paise):"—"}</b></div><div><small>Packing</small><b>{pnl?money(pnl.packing_paise):"—"}</b></div><div><small>Marketplace fees</small><b>{pnl?money(pnl.fees_paise):"—"}</b></div><div><small>Ads + expenses</small><b>{pnl?money(pnl.ads_paise+pnl.expenses_paise):"—"}</b></div></div></section>
-        </> : active==="Imports" ? <ImportWorkspace/> : active==="Orders" ? <OrdersWorkspace/> : active==="Products" ? <ProductsWorkspace/> : <section className="panel empty-state"><h2>{active} workspace</h2><p>{descriptions[active]}</p><p>This module will be added in its scheduled milestone. Your existing data and database remain untouched.</p></section>}
+        </> : active==="Imports" ? <ImportWorkspace/> : active==="Orders" ? <OrdersWorkspace/> : active==="Products" ? <ProductsWorkspace/> : ["Profit","Payouts & settlements","Ads"].includes(active) ? <FinanceWorkspace section={active as "Profit" | "Payouts & settlements" | "Ads"}/> : <section className="panel empty-state"><h2>{active} workspace</h2><p>{descriptions[active]}</p><p>This module will be added in its scheduled milestone. Your existing data and database remain untouched.</p></section>}
         <footer className="footer">© 2026 ONS Business Hub V2 <span>Secure workspace · Asia/Kolkata</span></footer>
       </div>
     </section>
