@@ -331,7 +331,7 @@ function parseMeeshoPayments(workbook: XLSX.WorkBook): ParsedImport {
     const net = paise(pick(raw, "Final Settlement Amount"));
     if (!orderId) { errors.push(`Data row ${index + 1}: missing Sub Order No`); continue; }
     const commission = positiveFee(pick(raw, "Meesho Commission (Incl. GST)"));
-    const fixed = feeSum(pick(raw, "Fixed Fee (Incl. GST)"), pick(raw, "Meesho gold platform fee (Incl. GST)"), pick(raw, "Meesho mall platform fee (Incl. GST)"), pick(raw, "Return premium (incl GST)"), pick(raw, "Return premium (incl GST) of Return"));
+    const fixed = feeSumMatching(raw, "Fixed Fee (Incl. GST)") + feeSum(pick(raw, "Meesho gold platform fee (Incl. GST)"), pick(raw, "Meesho mall platform fee (Incl. GST)"), pick(raw, "Return premium (incl GST)"), pick(raw, "Return premium (incl GST) of Return"));
     const shipping = feeSum(pick(raw, "Shipping Charge (Incl. GST)"), pick(raw, "Return Shipping Charge (Incl. GST)"));
     const other = positiveFee(pick(raw, "Net Other Support Service Charges (Excl. GST)"))
       + paise(pick(raw, "Waivers (Excl. GST)")) + paise(pick(raw, "Compensation"))
