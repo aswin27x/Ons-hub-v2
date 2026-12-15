@@ -27,6 +27,7 @@ type ImportJob = {
   id: string; file_name: string; report_type: string; status: string; row_count: number;
   imported_count: number; error_count: number; created_at: string;
   marketplaces?: { display_name: string; code: string } | null;
+  error_summary?: Array<string | { message?: string; partial?: { ordersUpserted?: number; orderItemsUpserted?: number; paymentRowsUpserted?: number; settlementsUpserted?: number } }>;
 };
 const money = (paise: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(paise || 0) / 100);
 const dateTime = (value: string) => new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" }).format(new Date(value));
@@ -34,6 +35,14 @@ const marketplaceNames: Record<string, string> = { flipkart: "Flipkart", meesho:
 const marketplaceLabel = (value: string) => marketplaceNames[value] || value;
 const reportLabel = (value: string) => value === "orders" ? "Orders report" : "Payments / settlement";
 const statusLabel = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
+const failureSummary = (job: ImportJob) => {
+  if (job.status !== "failed") return "";
+  const entry = job.error_summary?.find((item): item is Exclude<typeof item, string> => typeof item !== "string" && Boolean(item.message));
+  if (!entry) return "Import failed. Review the report and retry.";
+  const partial = entry.partial;
+  const saved = partial ? [partial.ordersUpserted, partial.orderItemsUpserted, partial.paymentRowsUpserted, partial.settlementsUpserted].reduce((sum, value) => sum + Number(value || 0), 0) : 0;
+  return saved > 0 ? `${entry.message} · Partial writes: ${partial?.ordersUpserted || 0} orders, ${partial?.orderItemsUpserted || 0} items, ${partial?.paymentRowsUpserted || 0} payment rows, ${partial?.settlementsUpserted || 0} settlements. Retry is safe for the same file.` : entry.message || "Import failed.";
+};
 
 export default function ImportWorkspace() {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -179,7 +188,7 @@ export default function ImportWorkspace() {
     <section className="panel import-history-panel">
       <div className="panel-heading"><div><h2>Import history</h2><p>Latest 30 files processed in this workspace</p></div><button className="text-link" onClick={() => void loadHistory()}>↻ Refresh</button></div>
       {loadingHistory ? <div className="small-empty">Loading import history…</div> : history.length === 0 ? <div className="small-empty">No imports yet. Your first report will appear here.</div> : <div className="import-table-wrap"><table><thead><tr><th>File</th><th>Marketplace</th><th>Type</th><th>Rows</th><th>Issues</th><th>Status</th><th>Imported</th></tr></thead><tbody>
-        {history.map((job) => <tr key={job.id}><td><b>{job.file_name}</b><small>{dateTime(job.created_at)}</small></td><td>{job.marketplaces?.display_name || "—"}</td><td>{reportLabel(job.report_type)}</td><td>{job.row_count.toLocaleString("en-IN")}</td><td>{job.error_count}</td><td><span className={`import-history-status history-${job.status}`}>{statusLabel(job.status)}</span></td><td>{job.imported_count.toLocaleString("en-IN")}</td></tr>)}
+        {history.map((job) => <tr key={job.id}><td><b>{job.file_name}</b><small>{dateTime(job.created_at)}</small>{job.status === "failed" && <small className="error-state">{failureSummary(job)}</small>}</td><td>{job.marketplaces?.display_name || "—"}</td><td>{reportLabel(job.report_type)}</td><td>{job.row_count.toLocaleString("en-IN")}</td><td>{job.error_count}</td><td><span className={`import-history-status history-${job.status}`}>{statusLabel(job.status)}</span></td><td>{job.imported_count.toLocaleString("en-IN")}</td></tr>)}
       </tbody></table></div>}
     </section>
     <p className="import-footnote">Amounts are converted to paise row by row. Original source columns are retained in raw_data. Your existing database structure and RLS policies are used as-is.</p>
