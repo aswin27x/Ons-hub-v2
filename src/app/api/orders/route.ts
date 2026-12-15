@@ -72,7 +72,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ orders: result, marketplaces: marketplacesResult.data || [], skus: skusResult.data || [], total: result.length, limit: 150 });
   } catch (error) {
     const message = errorMessage(error);
-    return NextResponse.json({ error: message }, { status: /sign in|workspace/i.test(message) ? 401 : 500 });
+    return NextResponse.json({ error: message }, { status: /sign in|workspace|auth session|unauthorized/i.test(message) ? 401 : 500 });
   }
 }
 
@@ -130,6 +130,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: true, id: order.id }, { status: 201 });
   } catch (error) {
     const message = errorMessage(error);
-    return NextResponse.json({ error: message }, { status: /sign in|workspace/i.test(message) ? 401 : 400 });
+    return NextResponse.json({ error: message }, { status: /sign in|workspace|auth session|unauthorized/i.test(message) ? 401 : 400 });
   }
 }
