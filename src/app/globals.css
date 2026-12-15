@@ -77,3 +77,7 @@
 /* Finance read-only workspaces */
 .finance-workspace{display:grid;gap:15px}.finance-workspace>.panel{padding:19px}.finance-workspace .import-table-wrap table{min-width:760px}.finance-workspace .kpi-grid{margin-bottom:0}
 @media(max-width:700px){.finance-workspace>.panel{padding:14px}.finance-workspace .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Inventory and returns read-only workspaces */
+.ops-workspace{display:grid;gap:15px}.ops-workspace>.panel{padding:19px}.ops-toolbar{display:flex;gap:10px;margin:14px 0;flex-wrap:wrap}.ops-toolbar input{flex:1;min-width:180px;padding:10px 12px;border:1px solid var(--border,#e5e7eb);border-radius:10px;background:var(--surface,#fff);color:inherit}.ops-toolbar select{min-width:145px;padding:10px 12px;border:1px solid var(--border,#e5e7eb);border-radius:10px;background:var(--surface,#fff);color:inherit}.ops-workspace .import-table-wrap table{min-width:820px}.ops-workspace .panel-heading{align-items:center}
+@media(max-width:700px){.ops-workspace>.panel{padding:14px}.ops-workspace .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ops-toolbar>*{width:100%}}
