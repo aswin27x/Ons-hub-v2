@@ -32,6 +32,9 @@ export async function POST(request: Request) {
   let parsedImport: ParsedImport | null = null;
   const partialProgress = { ordersUpserted: 0, orderItemsUpserted: 0, paymentRowsUpserted: 0, settlementsUpserted: 0 };
   try {
+    const context = await getImportContext();
+    supabase = context.supabase;
+    workspaceId = context.workspaceId;
     const form = await request.formData();
     const file = form.get("file");
     const expectedHash = String(form.get("fileSha256") || "");
@@ -45,9 +48,6 @@ export async function POST(request: Request) {
 
     const parsed = await parseMarketplaceFile(file.name, buffer);
     parsedImport = parsed;
-    const context = await getImportContext();
-    supabase = context.supabase;
-    workspaceId = context.workspaceId;
     const { data: marketplace, error: marketplaceError } = await supabase
       .from("marketplaces").select("id").eq("workspace_id", workspaceId).eq("code", parsed.marketplace).maybeSingle();
     if (marketplaceError) throw new Error(marketplaceError.message);
