@@ -62,7 +62,13 @@ const clean = (value: unknown) => String(value ?? "").replace(/^\uFEFF/, "").tri
 const headerKey = (value: unknown) => clean(value).toLowerCase().replace(/[\r\n]+/g, " ").replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
 const asRecord = (headers: string[], values: unknown[]) => {
   const row: Record<string, string> = {};
-  headers.forEach((header, index) => { if (header) row[header] = clean(values[index]); });
+  const counts = new Map<string, number>();
+  headers.forEach((header, index) => {
+    if (!header) return;
+    const count = (counts.get(header) || 0) + 1;
+    counts.set(header, count);
+    row[count === 1 ? header : `${header} #${count}`] = clean(values[index]);
+  });
   return row;
 };
 const pick = (row: Record<string, string>, ...candidates: string[]) => {
@@ -133,6 +139,13 @@ const statusOf = (value: string) => {
   return status ? status.replace(/\s+/g, "_") : "unknown";
 };
 const feeSum = (...values: unknown[]) => values.reduce<number>((sum, value) => sum + positiveFee(value), 0);
+const feeSumMatching = (row: Record<string, string>, candidate: string) => {
+  const key = headerKey(candidate);
+  return Object.entries(row).reduce((sum, [header, value]) => {
+    const normalized = headerKey(header);
+    return normalized === key || normalized.startsWith(key + " ") ? sum + positiveFee(value) : sum;
+  }, 0);
+};
 
 function parseDelimited(text: string, delimiter: string): string[][] {
   const rows: string[][] = [];
@@ -318,12 +331,12 @@ function parseMeeshoPayments(workbook: XLSX.WorkBook): ParsedImport {
     const net = paise(pick(raw, "Final Settlement Amount"));
     if (!orderId) { errors.push(`Data row ${index + 1}: missing Sub Order No`); continue; }
     const commission = positiveFee(pick(raw, "Meesho Commission (Incl. GST)"));
-    const fixed = feeSum(pick(raw, "Meesho gold platform fee (Incl. GST)"), pick(raw, "Meesho mall platform fee (Incl. GST)"), pick(raw, "Return premium (incl GST)"), pick(raw, "Return premium (incl GST) of Return"));
+    const fixed = feeSum(pick(raw, "Fixed Fee (Incl. GST)"), pick(raw, "Meesho gold platform fee (Incl. GST)"), pick(raw, "Meesho mall platform fee (Incl. GST)"), pick(raw, "Return premium (incl GST)"), pick(raw, "Return premium (incl GST) of Return"));
     const shipping = feeSum(pick(raw, "Shipping Charge (Incl. GST)"), pick(raw, "Return Shipping Charge (Incl. GST)"));
     const other = positiveFee(pick(raw, "Net Other Support Service Charges (Excl. GST)"))
       + paise(pick(raw, "Waivers (Excl. GST)")) + paise(pick(raw, "Compensation"))
       + paise(pick(raw, "Recovery")) + paise(pick(raw, "Claims"))
-      + positiveFee(pick(raw, "Warehousing fee (Incl. GST)"));
+      + feeSumMatching(raw, "Warehousing fee");
     const tax = positiveFee(pick(raw, "GST on Net Other Support Service Charges"));
     const tcs = positiveFee(pick(raw, "TCS"));
     const tds = positiveFee(pick(raw, "TDS"));
@@ -457,7 +470,7 @@ function parseAmazon(text: string): ParsedImport {
   }
   const result: ParsedImport = {
     marketplace: "amazon", reportType: "payments",
-    rowCount: records.filter((row) => pick(row, "transaction-type") || pick(row, "total-amount")).length,
+    rowCount: records.filter((row) => pick(row, "transaction-type")).length,
     orders: [...ordersMap.values()], payments, settlements: [...settlementsMap.values()],
     totals, controlTotals: { netPaise: [...settlementsMap.values()].reduce((sum, row) => sum + row.netAmountPaise, 0) }, errors: [], warnings: [], sample: [],
   };
