@@ -29,6 +29,8 @@ export async function POST(request: Request) {
   let supabase: Awaited<ReturnType<typeof getImportContext>>["supabase"] | null = null;
   let workspaceId = "";
   let jobId = "";
+  let parsedImport: ParsedImport | null = null;
+  const partialProgress = { ordersUpserted: 0, orderItemsUpserted: 0, paymentRowsUpserted: 0, settlementsUpserted: 0 };
   try {
     const form = await request.formData();
     const file = form.get("file");
@@ -42,6 +44,7 @@ export async function POST(request: Request) {
     if (expectedHash && expectedHash !== fileSha256) return NextResponse.json({ error: "The selected file changed after preview. Preview it again before importing." }, { status: 409 });
 
     const parsed = await parseMarketplaceFile(file.name, buffer);
+    parsedImport = parsed;
     const context = await getImportContext();
     supabase = context.supabase;
     workspaceId = context.workspaceId;
@@ -161,6 +164,7 @@ export async function POST(request: Request) {
     for (const batch of chunks(itemPayloads)) {
       const { error } = await supabase.from("order_items").upsert(batch, { onConflict: "id" });
       if (error) throw new Error(error.message);
+      partialProgress.orderItemsUpserted += batch.length;
     }
 
     let paymentCount = 0;
@@ -191,6 +195,7 @@ export async function POST(request: Request) {
       });
       if (error) throw new Error(error.message);
       paymentCount += batch.length;
+      partialProgress.paymentRowsUpserted += batch.length;
     }
 
     let settlementCount = 0;
@@ -217,6 +222,7 @@ export async function POST(request: Request) {
         : await supabase.from("settlements").insert(settlementPayload);
       if (result.error) throw new Error(result.error.message);
       settlementCount++;
+      partialProgress.settlementsUpserted++;
     }
 
     const { error: finishError } = await supabase.from("import_jobs").update({
@@ -243,8 +249,11 @@ export async function POST(request: Request) {
     if (supabase && jobId) {
       await supabase.from("import_jobs").update({
         status: "failed",
-        error_count: 1,
-        error_summary: [{ message }],
+        error_count: (parsedImport?.errors.length || 0) + 1,
+        error_summary: [
+          ...(parsedImport?.errors || []).slice(0, 99).map((detail) => ({ message: detail })),
+          { message, partial: partialProgress },
+        ],
       }).eq("id", jobId);
     }
     const status = /sign in|workspace/i.test(message) ? 401 : /larger than/i.test(message) ? 413 : 400;
