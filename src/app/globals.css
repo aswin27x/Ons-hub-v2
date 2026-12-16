@@ -93,3 +93,14 @@
 .settings-summary span,.settings-summary small{font-size:9px;color:var(--muted)}
 .settings-summary b{font-size:13px;color:var(--ink)}
 @media(max-width:700px){.expense-form,.settings-form{grid-template-columns:1fr}.expense-form-actions,.settings-actions{grid-column:auto;flex-direction:column}.expense-form-actions button,.settings-actions button{width:100%}}
+
+
+/* Milestone 3 inventory movement controls */
+.inventory-movement-panel{padding:19px}
+.inventory-movement-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:15px}
+.inventory-movement-form label{display:grid;gap:7px;min-width:0;color:var(--ink);font-size:10px;font-weight:650}
+.inventory-movement-form input,.inventory-movement-form select{width:100%;min-width:0;min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);font:inherit;font-size:11px}
+.inventory-notes-field{grid-column:span 2}
+.inventory-movement-actions{display:flex;align-items:flex-end;justify-content:flex-end}
+.inventory-movement-actions .primary-button{white-space:nowrap}
+@media(max-width:700px){.inventory-movement-panel{padding:14px}.inventory-movement-form{grid-template-columns:1fr}.inventory-notes-field{grid-column:auto}.inventory-movement-actions .primary-button{width:100%}}
