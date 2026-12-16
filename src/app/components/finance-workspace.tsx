@@ -37,7 +37,7 @@ export default function FinanceWorkspace({ section }: { section: "Profit" | "Pay
     const cutoffKey=cutoff.toISOString().slice(0,10);
     return (data?.daily||[]).filter(row=>String(row.day||"")>=cutoffKey&&(marketplace==="all"||String(row.marketplace||"").toLowerCase()===marketplace));
   },[data,profitRange,marketplace]);
-  const rangeTotals=useMemo(()=>filteredDaily.reduce((t,r)=>({
+  const rangeTotals=useMemo(()=>filteredDaily.reduce<{sales:number;refunds:number;profit:number;settlements:number;pending:number;orders:number}>((t,r)=>({
     sales:t.sales+Number(r.sale_paise||0), refunds:t.refunds+Math.abs(Number(r.refund_paise||0)),
     profit:t.profit+Number(r.profit_paise||0), settlements:t.settlements+Number(r.net_settlement_paise||0),
     pending:t.pending+Number(r.pending_orders||0),orders:t.orders+Number(r.orders||0)
@@ -50,7 +50,7 @@ export default function FinanceWorkspace({ section }: { section: "Profit" | "Pay
   const marketplaceRows=useMemo(()=>{
     const grouped=new Map<string,{marketplace:string;orders:number;sales:number;refunds:number;profit:number;settlements:number}>();
     for(const row of filteredDaily){const key=String(row.marketplace||"Unknown");const current=grouped.get(key)||{marketplace:key,orders:0,sales:0,refunds:0,profit:0,settlements:0};current.orders+=Number(row.orders||0);current.sales+=Number(row.sale_paise||0);current.refunds+=Math.abs(Number(row.refund_paise||0));current.profit+=Number(row.profit_paise||0);current.settlements+=Number(row.net_settlement_paise||0);grouped.set(key,current);}
-    return [...grouped.values()].sort((a,b)=>b.profit-a.profit);
+    return [...grouped.values()].sort((a,b)=>b.profit-a.profit) as unknown as Row[];
   },[filteredDaily]);
   const filteredSku=useMemo(()=>{const q=skuQuery.trim().toLowerCase();return (data?.sku||[]).filter(r=>!q||[r.sku,r.title].some(v=>String(v||"").toLowerCase().includes(q)));},[data,skuQuery]);
   const maxSales=Math.max(1,...dailyTrend.map(r=>r.sales));
