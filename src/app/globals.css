@@ -129,3 +129,9 @@
 .returns-marketplace-row strong{font-size:11px;white-space:nowrap}
 .returns-insight-footnote{font-size:9px;color:var(--muted);line-height:1.5;margin:8px 0 0}
 @media(max-width:700px){.returns-insights-grid{grid-template-columns:1fr}.returns-insights-grid>.panel{padding:14px}.returns-month-chart{gap:7px}.returns-month-bar-track{height:94px}}
+
+
+/* Inventory edit action spacing */
+.inventory-movement-actions{gap:8px;flex-wrap:wrap}
+.inventory-movement-actions .secondary-button{min-height:40px}
+.inventory-movement-actions .primary-button{min-height:40px}
