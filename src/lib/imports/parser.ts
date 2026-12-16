@@ -241,8 +241,15 @@ function parseFlipkartOrders(text: string): ParsedImport {
     const orderId = pick(raw, "order_id", "order id");
     if (!orderId) { errors.push(`Row ${headerIndex + index + 2}: missing order_id`); continue; }
     const date = excelDate(pick(raw, "ordered_on", "order date"));
-    const amount = paise(pick(raw, "invoice_amount", "invoice amount"));
     const quantity = Math.max(1, Math.round(numeric(pick(raw, "quantity")) || 1));
+    const invoiceAmount = pick(raw, "invoice_amount", "invoice amount");
+    const sellingPricePerItem = pick(raw, "selling price per item", "selling price");
+    // Flipkart's standard Orders export uses Selling Price Per Item, not invoice_amount.
+    // Treat that column as a unit price and extend it by quantity; invoice_amount remains
+    // a line-total fallback for alternate report variants.
+    const amount = sellingPricePerItem
+      ? paise(sellingPricePerItem) * quantity
+      : paise(invoiceAmount);
     const productTitle = pick(raw, "product", "product name");
     const sku = pick(raw, "sku", "seller sku");
     const item: ParsedOrderItem = {
