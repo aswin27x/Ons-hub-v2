@@ -104,3 +104,28 @@
 .inventory-movement-actions{display:flex;align-items:flex-end;justify-content:flex-end}
 .inventory-movement-actions .primary-button{white-space:nowrap}
 @media(max-width:700px){.inventory-movement-panel{padding:14px}.inventory-movement-form{grid-template-columns:1fr}.inventory-notes-field{grid-column:auto}.inventory-movement-actions .primary-button{width:100%}}
+
+
+/* Milestone 4 returns intelligence */
+.returns-insights-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.returns-insights-grid>.panel{padding:18px;min-width:0}
+.returns-month-chart{height:164px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;align-items:end;padding:10px 4px 0}
+.returns-month-column{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;min-width:0}
+.returns-month-bar-track{height:108px;width:100%;display:flex;align-items:flex-end;justify-content:center;background:#f6f7fa;border-radius:7px 7px 3px 3px;overflow:hidden}
+.returns-month-bar{width:min(28px,70%);background:var(--purple);border-radius:6px 6px 0 0;min-height:0;transition:height .2s ease}
+.returns-month-column>b{font-size:10px;color:var(--ink)}
+.returns-month-column>small{font-size:9px;color:var(--muted)}
+.returns-breakdown-row{display:grid;gap:6px;margin:13px 0}
+.returns-breakdown-row>div:first-child{display:flex;justify-content:space-between;gap:12px;font-size:10px}
+.returns-breakdown-row span{color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.returns-breakdown-row b{color:var(--muted);font-variant-numeric:tabular-nums}
+.returns-breakdown-track{height:6px;background:#f0f1f5;border-radius:10px;overflow:hidden}
+.returns-breakdown-track i{display:block;height:100%;background:var(--purple);border-radius:10px}
+.returns-marketplace-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-top:1px solid var(--line)}
+.returns-marketplace-row:first-of-type{border-top:0}
+.returns-marketplace-row b,.returns-marketplace-row span{display:block}
+.returns-marketplace-row b{font-size:11px}
+.returns-marketplace-row span{font-size:9px;color:var(--muted);margin-top:4px}
+.returns-marketplace-row strong{font-size:11px;white-space:nowrap}
+.returns-insight-footnote{font-size:9px;color:var(--muted);line-height:1.5;margin:8px 0 0}
+@media(max-width:700px){.returns-insights-grid{grid-template-columns:1fr}.returns-insights-grid>.panel{padding:14px}.returns-month-chart{gap:7px}.returns-month-bar-track{height:94px}}
