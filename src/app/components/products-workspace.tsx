@@ -60,6 +60,10 @@ export default function ProductsWorkspace() {
       setError("Enter valid non-negative costs in rupees.");
       return;
     }
+    if (editing.product && !form.productTitle.trim()) {
+      setError("Product name cannot be empty.");
+      return;
+    }
     setSaving(true);
     setError("");
     setNotice("");
@@ -72,7 +76,7 @@ export default function ProductsWorkspace() {
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Could not save costs.");
       setEditing(null);
-      setNotice("SKU costs updated. Profit calculations will use the latest saved costs.");
+      setNotice("Product name and SKU costs updated. Inventory labels now use the catalogue product name.");
       await loadItems();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save costs.");
@@ -117,7 +121,7 @@ export default function ProductsWorkspace() {
             <label>Purchase cost per unit (₹)<input required type="number" min="0" step="0.01" value={form.unitCost} onChange={(event) => setForm((current) => ({ ...current, unitCost: event.target.value }))} /></label>
             <label>Packing cost per unit (₹)<input required type="number" min="0" step="0.01" value={form.packingCost} onChange={(event) => setForm((current) => ({ ...current, packingCost: event.target.value }))} /></label>
           </div>
-          <p className="product-cost-hint">Enter the cost for one sellable unit of this SKU. For a bundle or pack, enter the full bundle's purchase cost.</p>
+          <p className="product-cost-hint">Product name is shared by all SKUs linked to this catalogue product. SKU codes remain unchanged. Enter the cost for one sellable unit of this SKU.</p>
           <div className="order-form-actions"><button className="secondary-button" type="button" disabled={saving} onClick={() => setEditing(null)}>Cancel</button><button className="primary-button" type="submit" disabled={saving}>{saving ? "Saving…" : "Save costs"}</button></div>
         </form>
       </section>
