@@ -78,6 +78,9 @@ export async function POST(request: Request) {
     const hasControlTotal = parsed.controlTotals?.netPaise !== undefined || parsed.settlements.length > 0;
     const controlDifferencePaise = parsed.reportType === "payments" && hasControlTotal ? Math.abs(parsed.totals.netPaise - controlNetPaise) : 0;
     const warnings = [...parsed.warnings];
+    if (duplicateTransactions > 0) warnings.push(`${duplicateTransactions} duplicate order/payment rows appear inside this file. Repeated transaction keys may update the same saved record during import.`);
+    if (existingTransactions > 0) warnings.push(`${existingTransactions} order/payment records already exist in this workspace. Matching records will be updated rather than inserted as new copies.`);
+    const importInProgress = existing?.status === "validating" || existing?.status === "importing";
     if (controlDifferencePaise > 100) warnings.push("Payment rows differ from the settlement control total by more than ₹1.00. Review the report before importing.");
     else if (controlDifferencePaise > 0) warnings.push("Payment rows differ from the settlement control total by less than ₹1.00, within the allowed tolerance.");
     return NextResponse.json({
