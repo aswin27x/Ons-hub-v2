@@ -42,9 +42,19 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "Choose a SKU and enter valid non-negative costs." }, { status: 400 });
     }
     const { data: existing, error: lookupError } = await supabase.from("skus")
-      .select("id").eq("id", skuId).eq("workspace_id", workspaceId).maybeSingle();
+      .select("id,product_id").eq("id", skuId).eq("workspace_id", workspaceId).maybeSingle();
     if (lookupError) throw new Error(lookupError.message);
     if (!existing) return NextResponse.json({ error: "This SKU is not available in your workspace." }, { status: 404 });
+    const productId = String(body.productId || "").trim();
+    const productTitle = String(body.productTitle || "").trim();
+    if (productId || productTitle) {
+      if (!productId || !productTitle || productTitle.length > 200 || existing.product_id !== productId) {
+        return NextResponse.json({ error: "Enter a valid product name linked to this SKU." }, { status: 400 });
+      }
+      const { error: productUpdateError } = await supabase.from("products").update({ title: productTitle })
+        .eq("id", productId).eq("workspace_id", workspaceId);
+      if (productUpdateError) throw new Error(productUpdateError.message);
+    }
     const { error: updateError } = await supabase.from("skus").update({
       unit_cost_paise: unitCostPaise,
       packing_cost_paise: packingCostPaise,
