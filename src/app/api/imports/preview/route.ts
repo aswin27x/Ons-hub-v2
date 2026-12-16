@@ -40,7 +40,7 @@ export async function POST(request: Request) {
       if (duplicateOrderKeys.has(row.externalOrderId)) return count + 1;
       duplicateOrderKeys.add(row.externalOrderId);
       return count;
-    }, 0);
+    }, 0) + parsed.errors.filter((message) => /duplicate order_id/i.test(message)).length;
     const existingOrderIds = new Set<string>();
     const existingPaymentKeys = new Set<string>();
     const marketplaceResult = await supabase.from("marketplaces").select("id")
