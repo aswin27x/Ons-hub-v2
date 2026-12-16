@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 type Product = { id: string; title: string; brand: string | null; category: string | null; hsn_code: string | null; gst_rate: number | null; active: boolean };
 type Performance = { units: number; orders: number; settled_orders: number; returned_orders: number; return_rate_pct: number | null; profit_paise: number; margin_pct: number | null; cost_missing: boolean } | null;
 type CostItem = { id: string; product_id: string | null; sku_code: string; title: string; unit_cost_paise: number; packing_cost_paise: number; opening_stock: number; reorder_level: number; stock_as_of: string | null; product: Product | null; performance: Performance };
-type CostForm = { unitCost: string; packingCost: string };
+type CostForm = { unitCost: string; packingCost: string; productTitle: string };
 const money = (paise: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(paise || 0) / 100);
 const rupees = (paise: number) => (Number(paise || 0) / 100).toFixed(2);
 
@@ -17,7 +17,7 @@ export default function ProductsWorkspace() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [editing, setEditing] = useState<CostItem | null>(null);
-  const [form, setForm] = useState<CostForm>({ unitCost: "", packingCost: "" });
+  const [form, setForm] = useState<CostForm>({ unitCost: "", packingCost: "", productTitle: "" });
 
   const loadItems = useCallback(async () => {
     setLoading(true);
@@ -46,7 +46,7 @@ export default function ProductsWorkspace() {
 
   function openEditor(item: CostItem) {
     setEditing(item);
-    setForm({ unitCost: rupees(item.unit_cost_paise), packingCost: rupees(item.packing_cost_paise) });
+    setForm({ unitCost: rupees(item.unit_cost_paise), packingCost: rupees(item.packing_cost_paise), productTitle: item.product?.title || "" });
     setError("");
     setNotice("");
   }
@@ -67,7 +67,7 @@ export default function ProductsWorkspace() {
       const response = await fetch("/api/products", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ skuId: editing.id, unitCostPaise: Math.round(unitCost * 100), packingCostPaise: Math.round(packingCost * 100) }),
+        body: JSON.stringify({ skuId: editing.id, unitCostPaise: Math.round(unitCost * 100), packingCostPaise: Math.round(packingCost * 100), productId: editing.product?.id || null, productTitle: editing.product ? form.productTitle.trim() : null }),
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Could not save costs.");
@@ -110,9 +110,10 @@ export default function ProductsWorkspace() {
     </section>
     {editing && <div className="order-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setEditing(null); }}>
       <section className="panel order-form-panel product-cost-modal" role="dialog" aria-modal="true" aria-labelledby="product-cost-title">
-        <div className="panel-heading"><div><h2 id="product-cost-title">Edit SKU costs</h2><p>{editing.sku_code} · {editing.product?.title || editing.title}</p></div><button className="order-modal-close" type="button" aria-label="Close form" onClick={() => setEditing(null)}>×</button></div>
+        <div className="panel-heading"><div><h2 id="product-cost-title">Edit product &amp; SKU</h2><p>{editing.sku_code} · {editing.product?.title || editing.title}</p></div><button className="order-modal-close" type="button" aria-label="Close form" onClick={() => setEditing(null)}>×</button></div>
         <form onSubmit={(event) => void saveCosts(event)}>
           <div className="order-form-grid">
+            {editing.product && <label className="order-form-full">Product name<input required maxLength={200} value={form.productTitle} onChange={(event) => setForm((current) => ({ ...current, productTitle: event.target.value }))} placeholder="e.g. Red Jasper for Aquarium 1kg" /></label>}
             <label>Purchase cost per unit (₹)<input required type="number" min="0" step="0.01" value={form.unitCost} onChange={(event) => setForm((current) => ({ ...current, unitCost: event.target.value }))} /></label>
             <label>Packing cost per unit (₹)<input required type="number" min="0" step="0.01" value={form.packingCost} onChange={(event) => setForm((current) => ({ ...current, packingCost: event.target.value }))} /></label>
           </div>
