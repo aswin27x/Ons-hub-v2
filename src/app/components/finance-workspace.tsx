@@ -133,7 +133,7 @@ export default function FinanceWorkspace({ section }: { section: "Profit" | "Pay
         <div className="import-table-wrap"><table><thead><tr><th>Payout date</th><th>Marketplace</th><th>Payment rows</th><th>Payment net</th><th>Payout records</th><th>Payout net</th><th>Difference</th><th>Status</th></tr></thead><tbody>
           {filteredReconciliation.map(row=><tr key={row.key}>
             <td>{fmtDate(row.payoutDate)}</td><td>{row.marketplaceName}</td><td>{n(row.paymentRows)}</td><td>{money(row.paymentNetPaise)}</td><td>{n(row.settlementRows)}</td><td>{money(row.settlementNetPaise)}</td>
-            <td>{money(row.differencePaise)}</td><td><span className={"import-history-status "+(row.status==="matched"?"history-completed":row.status==="difference"?"history-failed":"history-pending")}>{reconciliationStatusLabel(row.status)}</span></td>
+            <td>{money(row.differencePaise)}</td><td><span className={"import-history-status "+(row.status==="matched"?"history-completed":row.status==="difference"?"history-failed":"history-importing")}>{reconciliationStatusLabel(row.status)}</span></td>
           </tr>)}
           {!filteredReconciliation.length&&<tr><td colSpan={8}>No payout periods match these filters.</td></tr>}
         </tbody></table></div>
