@@ -43,15 +43,16 @@ export async function GET() {
       { code: item.code, name: item.display_name },
     ]));
     const grouped = new Map<string, ReconciliationRow>();
-    const getGroup = (marketplaceId: string, date: string | null) => {
-      const marketplace = marketplaceMap.get(marketplaceId);
+    const getGroup = (marketplaceId: string | null, date: string | null) => {
+      const safeMarketplaceId = marketplaceId || "unknown";
+      const marketplace = marketplaceMap.get(safeMarketplaceId);
       const code = marketplace?.code || "unknown";
-      const key = marketplaceId + ":" + (date || "no-date");
+      const key = safeMarketplaceId + ":" + (date || "no-date");
       let row = grouped.get(key);
       if (!row) {
         row = {
           key,
-          marketplaceId,
+          marketplaceId: safeMarketplaceId,
           marketplace: code,
           marketplaceName: marketplace?.name || code,
           payoutDate: date,
