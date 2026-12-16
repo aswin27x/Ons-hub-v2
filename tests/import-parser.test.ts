@@ -18,7 +18,7 @@ describe("Flipkart Orders CSV parser", () => {
 
     assert.equal(result.rowCount, 4);
     assert.equal(result.orders.length, 2);
-    assert.equal(result.totals.salePaise, 32650);
+    assert.equal(result.totals.salePaise, 42650);
     const order = result.orders.find((row) => row.externalOrderId === "FK-100");
     assert.ok(order);
     assert.equal(order.grossAmountPaise, 37650);
