@@ -4,6 +4,17 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 type Row = Record<string, string | number | boolean | null>;
 type FinanceData = { monthly: Row[]; daily: Row[]; sku: Row[]; payouts: Row[]; payments: Row[]; ads: Row[] };
+type ReconciliationRow = {
+  key: string; marketplace: string; marketplaceName: string; payoutDate: string | null;
+  paymentRows: number; paymentNetPaise: number; settlementRows: number; settlementNetPaise: number;
+  grossPaise: number; deductionsPaise: number; differencePaise: number; settlementIds: string[];
+  status: "matched" | "difference" | "missing_payout" | "missing_payments" | "missing_date";
+};
+type ReconciliationData = {
+  rows: ReconciliationRow[];
+  summary: { total: number; matched: number; differences: number; missingPayout: number; missingPayments: number; missingDate: number; paymentRows: number; settlementRows: number; netDifferencePaise: number };
+  tolerancePaise: number;
+};
 const money = (value: unknown) => new Intl.NumberFormat("en-IN", { style:"currency", currency:"INR", maximumFractionDigits:0 }).format(Number(value || 0) / 100);
 const fmtDate = (value: unknown) => value ? new Intl.DateTimeFormat("en-IN",{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Kolkata"}).format(new Date(String(value)+"T12:00:00+05:30")) : "—";
 const shortDate = (value: string) => new Intl.DateTimeFormat("en-IN",{day:"numeric",month:"short",timeZone:"Asia/Kolkata"}).format(new Date(value+"T12:00:00+05:30"));
@@ -20,6 +31,11 @@ export default function FinanceWorkspace({ section }: { section: "Profit" | "Pay
   const [profitRange,setProfitRange] = useState("30");
   const [marketplace,setMarketplace] = useState("all");
   const [skuQuery,setSkuQuery] = useState("");
+  const [reconciliation,setReconciliation] = useState<ReconciliationData|null>(null);
+  const [reconciliationError,setReconciliationError] = useState("");
+  const [reconciliationLoading,setReconciliationLoading] = useState(false);
+  const [reconciliationStatus,setReconciliationStatus] = useState("all");
+  const [reconciliationMarketplace,setReconciliationMarketplace] = useState("all");
   const loadFinance = useCallback(async () => {
     setLoading(true); setError("");
     try {
@@ -31,6 +47,17 @@ export default function FinanceWorkspace({ section }: { section: "Profit" | "Pay
     finally { setLoading(false); }
   }, []);
   useEffect(()=>{void loadFinance();},[loadFinance]);
+  const loadReconciliation = useCallback(async () => {
+    setReconciliationLoading(true); setReconciliationError("");
+    try {
+      const response = await fetch("/api/reconciliation",{cache:"no-store"});
+      const payload = await response.json();
+      if(!response.ok) throw new Error(payload.error||"Could not load settlement reconciliation.");
+      setReconciliation(payload as ReconciliationData);
+    } catch(e) { setReconciliationError(e instanceof Error?e.message:"Could not load settlement reconciliation."); }
+    finally { setReconciliationLoading(false); }
+  },[]);
+  useEffect(()=>{if(section==="Payouts & settlements") void loadReconciliation();},[section,loadReconciliation]);
   const totals = useMemo(()=>({sales:(data?.monthly||[]).reduce((s,r)=>s+Number(r.sale_paise||0),0),profit:(data?.monthly||[]).reduce((s,r)=>s+Number(r.net_profit_paise||0),0),settlements:(data?.monthly||[]).reduce((s,r)=>s+Number(r.net_settlement_paise||0),0),ads:(data?.ads||[]).reduce((s,r)=>s+Number(r.ads_spend_paise||0),0)}),[data]);
   const filteredDaily=useMemo(()=>{
     const cutoff=new Date(); cutoff.setDate(cutoff.getDate()-Number(profitRange));
@@ -53,6 +80,13 @@ export default function FinanceWorkspace({ section }: { section: "Profit" | "Pay
     return [...grouped.values()].sort((a,b)=>b.profit-a.profit) as unknown as Row[];
   },[filteredDaily]);
   const filteredSku=useMemo(()=>{const q=skuQuery.trim().toLowerCase();return (data?.sku||[]).filter(r=>!q||[r.sku,r.title].some(v=>String(v||"").toLowerCase().includes(q)));},[data,skuQuery]);
+  const filteredReconciliation=useMemo(()=> (reconciliation?.rows||[]).filter(row=>
+    (reconciliationStatus==="all"||row.status===reconciliationStatus) &&
+    (reconciliationMarketplace==="all"||row.marketplace===reconciliationMarketplace)
+  ),[reconciliation,reconciliationStatus,reconciliationMarketplace]);
+  const reconciliationStatusLabel=(status: ReconciliationRow["status"])=>({
+    matched:"Matched",difference:"Amount difference",missing_payout:"Missing payout",missing_payments:"Missing payment details",missing_date:"Missing due date"
+  }[status]);
   const maxSales=Math.max(1,...dailyTrend.map(r=>r.sales));
   const maxProfit=Math.max(1,...dailyTrend.map(r=>Math.abs(r.profit)));
   if(loading)return <section className="panel loading-state">Loading finance data…</section>;
@@ -76,6 +110,36 @@ export default function FinanceWorkspace({ section }: { section: "Profit" | "Pay
   </div>;
   if(section==="Payouts & settlements")return <div className="finance-workspace">
     <div className="kpi-grid"><article className="kpi-card"><div className="kpi-top"><span>Net settlement total</span></div><strong>{money(totals.settlements)}</strong><small>Latest 12 monthly periods</small></article><article className="kpi-card"><div className="kpi-top"><span>Payment report days</span></div><strong>{n(data?.payments.length)}</strong><small>Daily payment summaries</small></article></div>
+    <section className="panel reconciliation-panel">
+      <div className="panel-heading"><div><h2>Settlement reconciliation</h2><p>Payment report totals compared with imported payout summaries · ₹1.00 tolerance</p></div><button className="secondary-button" type="button" onClick={()=>void loadReconciliation()}>↻ Refresh</button></div>
+      {reconciliationError&&<div className="dashboard-error"><b>Reconciliation unavailable</b><span>{reconciliationError}</span><button onClick={()=>void loadReconciliation()}>Retry</button></div>}
+      {reconciliationLoading&&!reconciliation&&<div className="small-empty">Checking payment and payout records…</div>}
+      {reconciliation&&<>
+        <div className="profit-range-kpis reconciliation-kpis">
+          <article><small>Matched periods</small><b>{n(reconciliation.summary.matched)}</b></article>
+          <article><small>Amount differences</small><b>{n(reconciliation.summary.differences)}</b></article>
+          <article><small>Missing payout summaries</small><b>{n(reconciliation.summary.missingPayout)}</b></article>
+          <article><small>Missing payment details</small><b>{n(reconciliation.summary.missingPayments)}</b></article>
+        </div>
+        <div className="profit-filters reconciliation-filters">
+          <label>Status<select value={reconciliationStatus} onChange={e=>setReconciliationStatus(e.target.value)}>
+            <option value="all">All statuses</option><option value="matched">Matched</option><option value="difference">Amount difference</option><option value="missing_payout">Missing payout</option><option value="missing_payments">Missing payment details</option><option value="missing_date">Missing due date</option>
+          </select></label>
+          <label>Marketplace<select value={reconciliationMarketplace} onChange={e=>setReconciliationMarketplace(e.target.value)}>
+            <option value="all">All marketplaces</option><option value="amazon">Amazon</option><option value="flipkart">Flipkart</option><option value="meesho">Meesho</option>
+          </select></label>
+          <span className="import-footnote">{filteredReconciliation.length} payout periods · {n(reconciliation.summary.paymentRows)} payment rows · {n(reconciliation.summary.settlementRows)} payout summaries</span>
+        </div>
+        <div className="import-table-wrap"><table><thead><tr><th>Payout date</th><th>Marketplace</th><th>Payment rows</th><th>Payment net</th><th>Payout records</th><th>Payout net</th><th>Difference</th><th>Status</th></tr></thead><tbody>
+          {filteredReconciliation.map(row=><tr key={row.key}>
+            <td>{fmtDate(row.payoutDate)}</td><td>{row.marketplaceName}</td><td>{n(row.paymentRows)}</td><td>{money(row.paymentNetPaise)}</td><td>{n(row.settlementRows)}</td><td>{money(row.settlementNetPaise)}</td>
+            <td>{money(row.differencePaise)}</td><td><span className={"import-history-status "+(row.status==="matched"?"history-completed":row.status==="difference"?"history-failed":"history-importing")}>{reconciliationStatusLabel(row.status)}</span></td>
+          </tr>)}
+          {!filteredReconciliation.length&&<tr><td colSpan={8}>No payout periods match these filters.</td></tr>}
+        </tbody></table></div>
+        <p className="import-footnote">A period is matched when payment rows and payout summaries exist for the same marketplace and payout date, and their net totals differ by no more than ₹1.00. Missing records are flagged for review; no records are changed automatically.</p>
+      </>}
+    </section>
     <section className="panel"><div className="panel-heading"><div><h2>Payout schedule &amp; status</h2><p>From the existing payout view</p></div></div><Table rows={data?.payouts||[]} columns={[["Due date","due_date",fmtDate],["Marketplace","marketplace"],["Orders","orders",n],["Payout","payout_paise",money],["Status","status"]]} empty="Payout records will appear when settlement data is available."/></section>
     <section className="panel"><div className="panel-heading"><div><h2>Daily settlement reconciliation</h2><p>Sales, deductions and net settlement · latest 90 days</p></div></div><Table rows={data?.payments||[]} columns={[["Date","day",fmtDate],["Marketplace","marketplace"],["Orders","orders",n],["Sales","sale_paise",money],["Refunds","refund_paise",money],["Commission","commission_paise",money],["Fixed fees","fixed_fee_paise",money],["Shipping","shipping_fee_paise",money],["Other fees","other_fees_paise",money],["Tax on fees","tax_on_fees_paise",money],["TCS","tcs_paise",money],["TDS","tds_paise",money],["Net settlement","net_settlement_paise",money]]} empty="Daily settlement detail will appear after payment reports are imported."/></section>
   </div>;
