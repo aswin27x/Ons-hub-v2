@@ -105,7 +105,7 @@ export async function POST(request: Request) {
       sample: parsed.sample,
       alreadyImported: existing?.status === "completed",
       existingJob: existing || null,
-      canImport: validRows > 0 && controlDifferencePaise <= 100 && existing?.status !== "completed" && !importInProgress,
+      canImport: validRows > 0 && duplicateTransactions === 0 && controlDifferencePaise <= 100 && existing?.status !== "completed" && !importInProgress,
     });
   } catch (error) {
     const message = errorMessage(error);
