@@ -11,17 +11,17 @@ const chunks = <T,>(items: T[], size = 100) => {
   return result;
 };
 const normalize = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
-const orderItemPayload = (row: ParsedOrder, orderId: string, workspaceId: string, skuMap: Map<string, string>, existing?: { id: string; sku_id: string | null; external_sku: string | null }) => {
-  const skuId = skuMap.get(normalize(row.sku)) || existing?.sku_id || null;
+const orderItemPayload = (item: ParsedOrderItem, orderId: string, workspaceId: string, skuMap: Map<string, string>, existing?: { id: string; sku_id: string | null; external_sku: string | null }) => {
+  const skuId = skuMap.get(normalize(item.sku)) || existing?.sku_id || null;
   return {
     ...(existing?.id ? { id: existing.id } : {}),
     workspace_id: workspaceId,
     order_id: orderId,
     sku_id: skuId,
-    external_sku: row.sku || existing?.external_sku || null,
-    quantity: row.quantity,
-    unit_price_paise: row.unitPricePaise,
-    total_price_paise: row.grossAmountPaise,
+    external_sku: item.sku || existing?.external_sku || null,
+    quantity: item.quantity,
+    unit_price_paise: item.unitPricePaise,
+    total_price_paise: item.grossAmountPaise,
   };
 };
 
