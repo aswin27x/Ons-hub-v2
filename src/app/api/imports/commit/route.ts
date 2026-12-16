@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
-import { parseMarketplaceFile, type ParsedImport, type ParsedOrder } from "@/lib/imports/parser";
+import { parseMarketplaceFile, type ParsedImport, type ParsedOrderItem } from "@/lib/imports/parser";
 import { errorMessage, getImportContext } from "@/lib/imports/server";
 
 export const runtime = "nodejs";
@@ -182,10 +182,20 @@ export async function POST(request: Request) {
     const itemPayloads = rows.flatMap((row) => {
       const orderId = orderIds.get(row.externalOrderId);
       if (!orderId) return [];
-      const existing = (existingItems.get(orderId) || []).find((item) =>
-        !usedItemIds.has(item.id) && normalize(item.external_sku || "") === normalize(row.sku || ""));
-      if (existing) usedItemIds.add(existing.id);
-      return [orderItemPayload(row, orderId, workspaceId, skuMap, existing)];
+      const items: ParsedOrderItem[] = row.items?.length ? row.items : [{
+        productTitle: row.productTitle,
+        sku: row.sku,
+        quantity: row.quantity,
+        unitPricePaise: row.unitPricePaise,
+        grossAmountPaise: row.grossAmountPaise,
+        rawData: row.rawData,
+      }];
+      return items.map((item) => {
+        const existing = (existingItems.get(orderId) || []).find((candidate) =>
+          !usedItemIds.has(candidate.id) && normalize(candidate.external_sku || "") === normalize(item.sku || ""));
+        if (existing) usedItemIds.add(existing.id);
+        return orderItemPayload(item, orderId, workspaceId, skuMap, existing);
+      });
     });
     for (const batch of chunks(itemPayloads)) {
       const { error } = await supabase.from("order_items").upsert(batch, { onConflict: "id" });
