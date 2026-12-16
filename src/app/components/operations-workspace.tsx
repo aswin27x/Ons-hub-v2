@@ -15,7 +15,7 @@ const date=(v:string|null)=>{if(!v)return "—";const parsed=new Date(v);return 
 export default function OperationsWorkspace({section}:{section:"Inventory"|"Returns"}){
  const [data,setData]=useState<OpsData|null>(null),[error,setError]=useState(""),[loading,setLoading]=useState(true),[query,setQuery]=useState(""),[filter,setFilter]=useState("all");
  const [inventoryMeta,setInventoryMeta]=useState<InventoryMeta>({skus:[],movements:[]}),[movementForm,setMovementForm]=useState({skuId:"",movementType:"purchase",quantity:"",reference:"",notes:""}),[movementSaving,setMovementSaving]=useState(false),[movementError,setMovementError]=useState(""),[movementNotice,setMovementNotice]=useState("");
- const load=()=>{setLoading(true);setError("");fetch("/api/operations",{cache:"no-store"}).then(async r=>{const j=await r.json();if(!r.ok)throw new Error(j.error||"Could not load operations data.");setData(j);}).catch(e=>setError(e instanceof Error?e.message:"Could not load operations data.")).finally(()=>setLoading(false));};
+ const load=async()=>{setLoading(true);setError("");try{const r=await fetch("/api/operations",{cache:"no-store"}),j=await r.json();if(!r.ok)throw new Error(j.error||"Could not load operations data.");setData(j);}catch(e){setError(e instanceof Error?e.message:"Could not load operations data.");}finally{setLoading(false);}};
  useEffect(()=>{load();},[]);
  const stock=data?.inventory||[],returns=data?.returns||[];
  const filteredStock=useMemo(()=>stock.filter(r=>(filter==="all"||r.status===filter)&&[r.sku,r.title||""].join(" ").toLowerCase().includes(query.toLowerCase())),[stock,filter,query]);
