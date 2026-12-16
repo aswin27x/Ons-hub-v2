@@ -36,7 +36,7 @@ export async function POST(request: Request) {
     const amount = Number(body.amount_paise), gst = Number(body.gst_amount_paise || 0);
     if (!String(body.category || "").trim() || !String(body.description || "").trim()) return NextResponse.json({ error: "Category and description are required." }, { status: 400 });
     if (!Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(gst) || gst < 0) return NextResponse.json({ error: "Enter a valid expense amount and GST amount." }, { status: 400 });
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(body.expense_date || ""))) return NextResponse.json({ error: "Choose a valid expense date." }, { status: 400 });
+    if (!isValidDate(body.expense_date)) return NextResponse.json({ error: "Choose a valid expense date." }, { status: 400 });
     const { data, error } = await supabase.from("expenses").insert({ workspace_id: workspaceId, category: String(body.category).trim(), description: String(body.description).trim(), amount_paise: amount, expense_date: body.expense_date, gst_amount_paise: gst, notes: String(body.notes || "").trim() || null }).select("id,category,description,amount_paise,expense_date,gst_amount_paise,notes,created_at").single();
     if (error) throw error;
     return NextResponse.json({ expense: data }, { status: 201 });
@@ -47,7 +47,7 @@ export async function PATCH(request: Request) {
     const { supabase, workspaceId } = await context();
     const body = await request.json(), id = String(body.id || "");
     const amount = Number(body.amount_paise), gst = Number(body.gst_amount_paise || 0);
-    if (!id || !String(body.category || "").trim() || !String(body.description || "").trim() || !Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(gst) || gst < 0 || !/^\d{4}-\d{2}-\d{2}$/.test(String(body.expense_date || ""))) return NextResponse.json({ error: "Check the expense details and try again." }, { status: 400 });
+    if (!id || !String(body.category || "").trim() || !String(body.description || "").trim() || !Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(gst) || gst < 0 || !isValidDate(body.expense_date)) return NextResponse.json({ error: "Check the expense details and try again." }, { status: 400 });
     const { data, error } = await supabase.from("expenses").update({ category: String(body.category).trim(), description: String(body.description).trim(), amount_paise: amount, expense_date: body.expense_date, gst_amount_paise: gst, notes: String(body.notes || "").trim() || null }).eq("id", id).eq("workspace_id", workspaceId).select("id,category,description,amount_paise,expense_date,gst_amount_paise,notes,created_at").single();
     if (error) throw error;
     return NextResponse.json({ expense: data });
