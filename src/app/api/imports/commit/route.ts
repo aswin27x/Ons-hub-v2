@@ -60,6 +60,9 @@ export async function POST(request: Request) {
     if (previous?.status === "completed") {
       return NextResponse.json({ alreadyImported: true, jobId: previous.id, message: "This exact file has already been imported. No rows were changed." });
     }
+    if (previous?.status === "validating" || previous?.status === "importing") {
+      return NextResponse.json({ error: "This file already has an import in progress. Refresh import history before retrying." }, { status: 409 });
+    }
 
     const validRows = Math.max(0, parsed.rowCount - parsed.errors.length);
     if (!validRows) throw new Error("There are no valid data rows to import.");
