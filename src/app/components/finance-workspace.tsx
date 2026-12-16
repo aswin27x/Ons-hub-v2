@@ -6,6 +6,7 @@ type Row = Record<string, string | number | boolean | null>;
 type FinanceData = { monthly: Row[]; daily: Row[]; sku: Row[]; payouts: Row[]; payments: Row[]; ads: Row[] };
 const money = (value: unknown) => new Intl.NumberFormat("en-IN", { style:"currency", currency:"INR", maximumFractionDigits:0 }).format(Number(value || 0) / 100);
 const fmtDate = (value: unknown) => value ? new Intl.DateTimeFormat("en-IN",{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Kolkata"}).format(new Date(String(value)+"T12:00:00+05:30")) : "—";
+const shortDate = (value: string) => new Intl.DateTimeFormat("en-IN",{day:"numeric",month:"short",timeZone:"Asia/Kolkata"}).format(new Date(value+"T12:00:00+05:30"));
 const n = (value: unknown) => new Intl.NumberFormat("en-IN").format(Number(value || 0));
 
 function Table({ rows, columns, empty }: { rows: Row[]; columns: [string,string,((v: unknown)=>string)?][]; empty: string }) {
@@ -16,14 +17,62 @@ export default function FinanceWorkspace({ section }: { section: "Profit" | "Pay
   const [data,setData] = useState<FinanceData|null>(null);
   const [error,setError] = useState("");
   const [loading,setLoading] = useState(true);
-  useEffect(()=>{ let alive=true; fetch("/api/finance",{cache:"no-store"}).then(async r=>{const j=await r.json();if(!r.ok)throw new Error(j.error||"Could not load finance data.");return j as FinanceData;}).then(j=>{if(alive)setData(j);}).catch(e=>{if(alive)setError(e instanceof Error?e.message:"Could not load finance data.");}).finally(()=>{if(alive)setLoading(false);}); return ()=>{alive=false;};},[]);
+  const [profitRange,setProfitRange] = useState("30");
+  const [marketplace,setMarketplace] = useState("all");
+  const [skuQuery,setSkuQuery] = useState("");
+  async function loadFinance() {
+    setLoading(true); setError("");
+    try {
+      const response=await fetch("/api/finance",{cache:"no-store"});
+      const payload=await response.json();
+      if(!response.ok)throw new Error(payload.error||"Could not load finance data.");
+      setData(payload as FinanceData);
+    } catch(e) { setError(e instanceof Error?e.message:"Could not load finance data."); }
+    finally { setLoading(false); }
+  }
+  useEffect(()=>{void loadFinance();},[]);
   const totals = useMemo(()=>({sales:(data?.monthly||[]).reduce((s,r)=>s+Number(r.sale_paise||0),0),profit:(data?.monthly||[]).reduce((s,r)=>s+Number(r.net_profit_paise||0),0),settlements:(data?.monthly||[]).reduce((s,r)=>s+Number(r.net_settlement_paise||0),0),ads:(data?.ads||[]).reduce((s,r)=>s+Number(r.ads_spend_paise||0),0)}),[data]);
+  const filteredDaily=useMemo(()=>{
+    const cutoff=new Date(); cutoff.setDate(cutoff.getDate()-Number(profitRange));
+    const cutoffKey=cutoff.toISOString().slice(0,10);
+    return (data?.daily||[]).filter(row=>String(row.day||"")>=cutoffKey&&(marketplace==="all"||String(row.marketplace||"").toLowerCase()===marketplace));
+  },[data,profitRange,marketplace]);
+  const rangeTotals=useMemo(()=>filteredDaily.reduce((t,r)=>({
+    sales:t.sales+Number(r.sale_paise||0), refunds:t.refunds+Math.abs(Number(r.refund_paise||0)),
+    profit:t.profit+Number(r.profit_paise||0), settlements:t.settlements+Number(r.net_settlement_paise||0),
+    pending:t.pending+Number(r.pending_orders||0),orders:t.orders+Number(r.orders||0)
+  }),{sales:0,refunds:0,profit:0,settlements:0,pending:0,orders:0}),[filteredDaily]);
+  const dailyTrend=useMemo(()=>{
+    const grouped=new Map<string,{day:string;sales:number;profit:number}>();
+    for(const row of filteredDaily){const day=String(row.day||"");const current=grouped.get(day)||{day,sales:0,profit:0};current.sales+=Number(row.sale_paise||0);current.profit+=Number(row.profit_paise||0);grouped.set(day,current);}
+    return [...grouped.values()].sort((a,b)=>a.day.localeCompare(b.day)).slice(-14);
+  },[filteredDaily]);
+  const marketplaceRows=useMemo(()=>{
+    const grouped=new Map<string,{marketplace:string;orders:number;sales:number;refunds:number;profit:number;settlements:number}>();
+    for(const row of filteredDaily){const key=String(row.marketplace||"Unknown");const current=grouped.get(key)||{marketplace:key,orders:0,sales:0,refunds:0,profit:0,settlements:0};current.orders+=Number(row.orders||0);current.sales+=Number(row.sale_paise||0);current.refunds+=Math.abs(Number(row.refund_paise||0));current.profit+=Number(row.profit_paise||0);current.settlements+=Number(row.net_settlement_paise||0);grouped.set(key,current);}
+    return [...grouped.values()].sort((a,b)=>b.profit-a.profit);
+  },[filteredDaily]);
+  const filteredSku=useMemo(()=>{const q=skuQuery.trim().toLowerCase();return (data?.sku||[]).filter(r=>!q||[r.sku,r.title].some(v=>String(v||"").toLowerCase().includes(q)));},[data,skuQuery]);
+  const maxSales=Math.max(1,...dailyTrend.map(r=>r.sales));
+  const maxProfit=Math.max(1,...dailyTrend.map(r=>Math.abs(r.profit)));
   if(loading)return <section className="panel loading-state">Loading finance data…</section>;
-  if(error)return <section className="panel"><div className="dashboard-error"><b>Finance data unavailable</b><span>{error}</span><button onClick={()=>{setLoading(true);setError("");fetch("/api/finance",{cache:"no-store"}).then(async r=>{const j=await r.json();if(!r.ok)throw new Error(j.error||"Could not load finance data.");setData(j);}).catch(e=>setError(e instanceof Error?e.message:"Could not load finance data.")).finally(()=>setLoading(false));}}>Retry</button></div></section>;
+  if(error)return <section className="panel"><div className="dashboard-error"><b>Finance data unavailable</b><span>{error}</span><button onClick={()=>void loadFinance()}>Retry</button></div></section>;
   if(section==="Profit")return <div className="finance-workspace">
     <div className="kpi-grid"><article className="kpi-card"><div className="kpi-top"><span>12-month sales</span></div><strong>{money(totals.sales)}</strong><small>Monthly P&amp;L view</small></article><article className="kpi-card"><div className="kpi-top"><span>12-month net profit</span></div><strong>{money(totals.profit)}</strong><small>After costs, ads and expenses</small></article><article className="kpi-card"><div className="kpi-top"><span>Net settlements</span></div><strong>{money(totals.settlements)}</strong><small>Marketplace payout totals</small></article><article className="kpi-card"><div className="kpi-top"><span>Missing SKU costs</span></div><strong>{n(data?.sku.filter(r=>r.cost_missing).length)}</strong><small>SKU rows requiring cost review</small></article></div>
-    <section className="panel"><div className="panel-heading"><div><h2>Monthly profit &amp; loss</h2><p>Latest 12 months · INR</p></div></div><Table rows={data?.monthly||[]} columns={[["Month","month",fmtDate],["Orders","orders",n],["Sales","sale_paise",money],["Refunds","refund_paise",money],["Fees","fees_paise",money],["Product cost","cogs_paise",money],["Packing","packing_paise",money],["Ads","ads_paise",money],["Expenses","expenses_paise",money],["Net profit","net_profit_paise",money]]} empty="Monthly P&L will appear after marketplace reports are imported."/></section>
-    <section className="panel"><div className="panel-heading"><div><h2>SKU profitability</h2><p>Ranked by recorded profit</p></div></div><Table rows={data?.sku||[]} columns={[["SKU","sku"],["Product","title"],["Units","units",n],["Sales","sale_paise",money],["Product cost","cogs_paise",money],["Profit","profit_paise",money],["Margin","margin_pct",v=>v==null?"—":Number(v).toFixed(1)+"%"],["Returns","return_rate_pct",v=>v==null?"—":Number(v).toFixed(1)+"%"],["Cost","cost_missing",v=>v?"Missing":"Set"]]} empty="SKU profitability will appear when settled orders are available."/></section>
+    <section className="panel profit-intelligence">
+      <div className="panel-heading"><div><h2>Profit intelligence</h2><p>Explore recent sales and order profit by date and marketplace.</p></div><button className="secondary-button" type="button" onClick={()=>void loadFinance()}>↻ Refresh</button></div>
+      <div className="profit-filters"><label>Period<select value={profitRange} onChange={e=>setProfitRange(e.target.value)}><option value="30">Last 30 days</option><option value="60">Last 60 days</option><option value="90">Last 90 days</option></select></label><label>Marketplace<select value={marketplace} onChange={e=>setMarketplace(e.target.value)}><option value="all">All marketplaces</option><option value="amazon">Amazon</option><option value="flipkart">Flipkart</option><option value="meesho">Meesho</option></select></label></div>
+      <div className="profit-range-kpis"><article><small>Sales</small><b>{money(rangeTotals.sales)}</b></article><article><small>Refunds</small><b>{money(rangeTotals.refunds)}</b></article><article><small>Order profit</small><b>{money(rangeTotals.profit)}</b></article><article><small>Pending orders</small><b>{n(rangeTotals.pending)}</b></article></div>
+      <div className="profit-chart-grid">
+        <div className="profit-chart-card"><div className="profit-chart-heading"><b>Daily sales</b><small>Latest 14 days in selected period</small></div><div className="profit-bars">{dailyTrend.map(r=><div className="profit-bar-column" key={r.day} title={shortDate(r.day)+": "+money(r.sales)}><div className="profit-bar-track"><span className="profit-sales-bar" style={{height:Math.max(3,r.sales/maxSales*100)+"%"}}/></div><small>{shortDate(r.day)}</small></div>)}</div></div>
+        <div className="profit-chart-card"><div className="profit-chart-heading"><b>Daily order profit</b><small>Before advertising and overhead expenses</small></div><div className="profit-bars">{dailyTrend.map(r=><div className="profit-bar-column" key={r.day} title={shortDate(r.day)+": "+money(r.profit)}><div className="profit-bar-track"><span className={r.profit<0?"profit-order-bar is-negative":"profit-order-bar"} style={{height:Math.max(3,Math.abs(r.profit)/maxProfit*100)+"%"}}/></div><small>{shortDate(r.day)}</small></div>)}</div></div>
+      </div>
+      <div className="panel-heading profit-subheading"><div><h3>Marketplace performance</h3><p>{rangeTotals.orders.toLocaleString("en-IN")} marketplace order records · selected period</p></div></div>
+      <Table rows={marketplaceRows} columns={[["Marketplace","marketplace"],["Orders","orders",n],["Sales","sales",money],["Refunds","refunds",money],["Order profit","profit",money],["Settlement","settlements",money]]} empty="No daily marketplace data in this period."/>
+      <p className="import-footnote">Daily order profit is before advertising spend and workspace expenses. The monthly P&amp;L below shows net profit after those costs. Daily data is limited to the latest 90 imported/reporting days.</p>
+    </section>
+    <section className="panel"><div className="panel-heading"><div><h2>Monthly profit &amp; loss</h2><p>Latest 12 months · INR</p></div></div><Table rows={data?.monthly||[]} columns={[[ "Month","month",fmtDate],["Orders","orders",n],["Sales","sale_paise",money],["Refunds","refund_paise",money],["Fees","fees_paise",money],["Product cost","cogs_paise",money],["Packing","packing_paise",money],["Ads","ads_paise",money],["Expenses","expenses_paise",money],["Net profit","net_profit_paise",money]]} empty="Monthly P&L will appear after marketplace reports are imported."/></section>
+    <section className="panel"><div className="panel-heading"><div><h2>SKU profitability</h2><p>Ranked by recorded profit · latest 100 SKUs</p></div></div><div className="products-toolbar"><input aria-label="Search SKU profitability" placeholder="Search product name or SKU…" value={skuQuery} onChange={e=>setSkuQuery(e.target.value)}/><span>{filteredSku.length} SKUs</span></div><Table rows={filteredSku} columns={[["SKU","sku"],["Product","title"],["Units","units",n],["Sales","sale_paise",money],["Product cost","cogs_paise",money],["Profit","profit_paise",money],["Margin","margin_pct",v=>v==null?"—":Number(v).toFixed(1)+"%"],["Returns","return_rate_pct",v=>v==null?"—":Number(v).toFixed(1)+"%"],["Cost","cost_missing",v=>v?"Missing":"Set"]]} empty="No SKU profitability matches this search."/></section>
   </div>;
   if(section==="Payouts & settlements")return <div className="finance-workspace">
     <div className="kpi-grid"><article className="kpi-card"><div className="kpi-top"><span>Net settlement total</span></div><strong>{money(totals.settlements)}</strong><small>Latest 12 monthly periods</small></article><article className="kpi-card"><div className="kpi-top"><span>Payment report days</span></div><strong>{n(data?.payments.length)}</strong><small>Daily payment summaries</small></article></div>
