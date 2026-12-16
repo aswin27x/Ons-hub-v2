@@ -12,7 +12,7 @@ async function context() {
 }
 function failure(error: unknown) {
   const message = error instanceof Error ? error.message : "Could not load workspace settings.";
-  return NextResponse.json({ error: message }, { status: /unauthorized/i.test(message) ? 401 : 400 });
+  return NextResponse.json({ error: message }, { status: /unauthorized/i.test(message) ? 401 : 500 });
 }
 export async function GET() {
   try {
