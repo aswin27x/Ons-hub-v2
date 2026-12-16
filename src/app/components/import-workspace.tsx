@@ -168,7 +168,7 @@ export default function ImportWorkspace() {
       {preview.alreadyImported && <div className="import-message import-message-warning">This exact file is already marked completed. No duplicate rows will be created.</div>}
       {preview.importInProgress && <div className="import-message import-message-warning">An import of this exact file is already running. Refresh import history before retrying.</div>}
       {preview.existingTransactions > 0 && <div className="import-message import-message-warning">Some orders or payment transactions already exist. Matching records will be updated, not inserted as new copies.</div>}
-      {preview.duplicateTransactions > 0 && <div className="import-message import-message-warning">Repeated order or payment keys were found inside this file. Review the row warnings before confirming.</div>}
+      {preview.duplicateTransactions > 0 && <div className="import-message import-message-warning">Repeated order or payment keys were found inside this file. Import is blocked to prevent one transaction from overwriting another. Correct the source report and upload it again.</div>}
       <div className="import-stat-grid">
         <div><small>Report rows</small><b>{preview.rowCount.toLocaleString("en-IN")}</b></div>
         <div><small>Valid rows</small><b>{preview.validRows.toLocaleString("en-IN")}</b></div>
