@@ -64,6 +64,27 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "This file already has an import in progress. Refresh import history before retrying." }, { status: 409 });
     }
 
+    const paymentKeys = new Set<string>();
+    const duplicatePaymentRows = parsed.payments.reduce((count, row) => {
+      const key = [row.externalOrderId, row.externalItemId || "", row.lineType].join("::");
+      if (paymentKeys.has(key)) return count + 1;
+      paymentKeys.add(key);
+      return count;
+    }, 0);
+    const orderKeys = new Set<string>();
+    const duplicateOrderRows = parsed.orders.reduce((count, row) => {
+      if (orderKeys.has(row.externalOrderId)) return count + 1;
+      orderKeys.add(row.externalOrderId);
+      return count;
+    }, 0) + parsed.errors.filter((message) => /duplicate order_id/i.test(message)).length;
+    const duplicateRows = duplicatePaymentRows + duplicateOrderRows;
+    if (duplicateRows > 0) {
+      return NextResponse.json({
+        error: `Import stopped: ${duplicateRows} duplicate order/payment keys were found inside this file. Correct the source report and preview it again; no records were written.`,
+        duplicateRows,
+      }, { status: 422 });
+    }
+
     const validRows = Math.max(0, parsed.rowCount - parsed.errors.length);
     if (!validRows) throw new Error("There are no valid data rows to import.");
     const settlementNetPaise = parsed.settlements.reduce((sum, row) => sum + row.netAmountPaise, 0);
