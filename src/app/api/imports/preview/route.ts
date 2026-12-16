@@ -43,17 +43,19 @@ export async function POST(request: Request) {
     }, 0);
     const existingOrderIds = new Set<string>();
     const existingPaymentKeys = new Set<string>();
-    const orderIds = [...new Set(parsed.orders.map((row) => row.externalOrderId))];
-    for (let index = 0; index < orderIds.length; index += 200) {
-      const { data, error } = await supabase.from("orders").select("external_order_id")
-        .eq("workspace_id", workspaceId).eq("marketplace_id", (await supabase.from("marketplaces").select("id").eq("workspace_id", workspaceId).eq("code", parsed.marketplace).maybeSingle()).data?.id || "")
-        .in("external_order_id", orderIds.slice(index, index + 200));
-      if (error) throw new Error(error.message);
-      for (const row of data || []) existingOrderIds.add(row.external_order_id);
-    }
     const marketplaceResult = await supabase.from("marketplaces").select("id")
       .eq("workspace_id", workspaceId).eq("code", parsed.marketplace).maybeSingle();
     if (marketplaceResult.error) throw new Error(marketplaceResult.error.message);
+    const orderIds = [...new Set(parsed.orders.map((row) => row.externalOrderId))];
+    if (marketplaceResult.data?.id) {
+      for (let index = 0; index < orderIds.length; index += 200) {
+        const { data, error } = await supabase.from("orders").select("external_order_id")
+          .eq("workspace_id", workspaceId).eq("marketplace_id", marketplaceResult.data.id)
+          .in("external_order_id", orderIds.slice(index, index + 200));
+        if (error) throw new Error(error.message);
+        for (const row of data || []) existingOrderIds.add(row.external_order_id);
+      }
+    }
     if (parsed.payments.length && marketplaceResult.data?.id) {
       const paymentOrderIds = [...new Set(parsed.payments.map((row) => row.externalOrderId))];
       for (let index = 0; index < paymentOrderIds.length; index += 200) {
