@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 type Row = Record<string, string | number | boolean | null>;
 type FinanceData = { monthly: Row[]; daily: Row[]; sku: Row[]; payouts: Row[]; payments: Row[]; ads: Row[] };
@@ -20,7 +20,7 @@ export default function FinanceWorkspace({ section }: { section: "Profit" | "Pay
   const [profitRange,setProfitRange] = useState("30");
   const [marketplace,setMarketplace] = useState("all");
   const [skuQuery,setSkuQuery] = useState("");
-  async function loadFinance() {
+  const loadFinance = useCallback(async () => {
     setLoading(true); setError("");
     try {
       const response=await fetch("/api/finance",{cache:"no-store"});
@@ -29,8 +29,8 @@ export default function FinanceWorkspace({ section }: { section: "Profit" | "Pay
       setData(payload as FinanceData);
     } catch(e) { setError(e instanceof Error?e.message:"Could not load finance data."); }
     finally { setLoading(false); }
-  }
-  useEffect(()=>{void loadFinance();},[]);
+  }, []);
+  useEffect(()=>{void loadFinance();},[loadFinance]);
   const totals = useMemo(()=>({sales:(data?.monthly||[]).reduce((s,r)=>s+Number(r.sale_paise||0),0),profit:(data?.monthly||[]).reduce((s,r)=>s+Number(r.net_profit_paise||0),0),settlements:(data?.monthly||[]).reduce((s,r)=>s+Number(r.net_settlement_paise||0),0),ads:(data?.ads||[]).reduce((s,r)=>s+Number(r.ads_spend_paise||0),0)}),[data]);
   const filteredDaily=useMemo(()=>{
     const cutoff=new Date(); cutoff.setDate(cutoff.getDate()-Number(profitRange));
