@@ -255,7 +255,7 @@ function parseFlipkartOrders(text: string): ParsedImport {
       existing.quantity += quantity;
       existing.unitPricePaise = Math.round(existing.grossAmountPaise / Math.max(1, existing.quantity));
       existing.items ||= [];
-      const itemKey = (value: string) => value.trim().toLowerCase().replace(/\\s+/g, " ");
+      const itemKey = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
       const sameItem = existing.items.find((candidate) => itemKey(candidate.sku || candidate.productTitle) === itemKey(sku || productTitle));
       if (sameItem) {
         sameItem.quantity += quantity;
