@@ -4,7 +4,7 @@ import { errorMessage, getImportContext } from "@/lib/imports/server";
 const allowedTypes = new Set(["purchase", "adjustment", "damage"]);
 const safeInteger = (value: unknown) => {
   const parsed = Number(value);
-  return Number.isSafeInteger(parsed) ? parsed : null;
+  return Number.isSafeInteger(parsed) && Math.abs(parsed) <= 2147483647 ? parsed : null;
 };
 
 export async function GET() {
