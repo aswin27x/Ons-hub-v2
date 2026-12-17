@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 type Row = Record<string, string | number | boolean | null>;
-type FinanceData = { monthly: Row[]; daily: Row[]; sku: Row[]; payouts: Row[]; payments: Row[]; ads: Row[] };
+type FinanceData = { monthly: Row[]; daily: Row[]; sku: Row[]; payouts: Row[]; payments: Row[]; ads: Row[]; flipkartPnl: null | { period_start: string | null; period_end: string | null; summary: Record<string, string | number>; sku_rows: Row[]; order_rows: Row[]; created_at: string; import_jobs: { file_name: string } | null } };
 type ReconciliationRow = {
   key: string; marketplace: string; marketplaceName: string; payoutDate: string | null;
   paymentRows: number; paymentNetPaise: number; settlementRows: number; settlementNetPaise: number;
@@ -106,6 +106,15 @@ export default function FinanceWorkspace({ section }: { section: "Profit" | "Pay
       <p className="import-footnote">Daily order profit is before advertising spend and workspace expenses. The monthly P&amp;L below shows net profit after those costs. Daily data is limited to the latest 90 imported/reporting days.</p>
     </section>
     <section className="panel"><div className="panel-heading"><div><h2>Monthly profit &amp; loss</h2><p>Latest 12 months · INR</p></div></div><Table rows={data?.monthly||[]} columns={[[ "Month","month",fmtDate],["Orders","orders",n],["Sales","sale_paise",money],["Refunds","refund_paise",money],["Fees","fees_paise",money],["Product cost","cogs_paise",money],["Packing","packing_paise",money],["Ads","ads_paise",money],["Expenses","expenses_paise",money],["Net profit","net_profit_paise",money]]} empty="Monthly P&L will appear after marketplace reports are imported."/></section>
+    <section className="panel"><div className="panel-heading"><div><h2>Flipkart Profit &amp; Loss report</h2><p>{data?.flipkartPnl ? `${data.flipkartPnl.import_jobs?.file_name || "Imported workbook"} · ${fmtDate(data.flipkartPnl.period_start)} to ${fmtDate(data.flipkartPnl.period_end)}` : "Imported Flipkart report details, kept separate from calculated profit and settlements."}</p></div><button className="secondary-button" type="button" onClick={()=>void loadFinance()}>↻ Refresh</button></div>
+      {data?.flipkartPnl ? <>
+        <div className="import-message import-message-warning">Marketplace-reported figures from this workbook. These values are shown separately and are not added to the dashboard’s calculated profit or payout totals.</div>
+        <div className="panel-heading profit-subheading"><div><h3>SKU-level P&amp;L</h3><p>{data.flipkartPnl.sku_rows.length} SKUs</p></div></div>
+        <Table rows={data.flipkartPnl.sku_rows} columns={[["SKU","SKU ID"],["Gross units","Gross Units",n],["Net units","Net Units",n],["Estimated net sales","Estimated Net Sales",money],["Total expenses","Total Expenses",money],["Net earnings","Net Earnings",money],["Amount settled","Amount Settled",money],["Amount pending","Amount Pending",money]]} empty="No SKU rows in this report."/>
+        <div className="panel-heading profit-subheading"><div><h3>Order-level P&amp;L</h3><p>{data.flipkartPnl.order_rows.length} order items</p></div></div>
+        <Table rows={data.flipkartPnl.order_rows} columns={[["Order date","Order Date"],["Order ID","Order ID"],["Item ID","Order Item ID"],["SKU","SKU Name"],["Units","Net Units",n],["Estimated net sales","Estimated Net Sales",money],["Net earnings","Net Earnings",money],["Amount settled","Amount Settled",money],["Amount pending","Amount Pending",money]]} empty="No order rows in this report."/>
+      </> : <div className="small-empty">Import a Flipkart Profit &amp; Loss workbook from Imports to view its SKU and order details here.</div>}
+    </section>
     <section className="panel"><div className="panel-heading"><div><h2>SKU profitability</h2><p>Ranked by recorded profit · latest 100 SKUs</p></div></div><div className="products-toolbar"><input aria-label="Search SKU profitability" placeholder="Search product name or SKU…" value={skuQuery} onChange={e=>setSkuQuery(e.target.value)}/><span>{filteredSku.length} SKUs</span></div><Table rows={filteredSku} columns={[["SKU","sku"],["Product","title"],["Units","units",n],["Sales","sale_paise",money],["Product cost","cogs_paise",money],["Profit","profit_paise",money],["Margin","margin_pct",v=>v==null?"—":Number(v).toFixed(1)+"%"],["Returns","return_rate_pct",v=>v==null?"—":Number(v).toFixed(1)+"%"],["Cost","cost_missing",v=>v?"Missing":"Set"]]} empty="No SKU profitability matches this search."/></section>
   </div>;
   if(section==="Payouts & settlements")return <div className="finance-workspace">
@@ -145,3 +154,4 @@ export default function FinanceWorkspace({ section }: { section: "Profit" | "Pay
   </div>;
   return <div className="finance-workspace"><div className="kpi-grid"><article className="kpi-card"><div className="kpi-top"><span>Recorded ad spend</span></div><strong>{money(totals.ads)}</strong><small>Latest 90 days</small></article><article className="kpi-card"><div className="kpi-top"><span>Daily records</span></div><strong>{n(data?.ads.length)}</strong><small>From existing ads view</small></article></div><section className="panel"><div className="panel-heading"><div><h2>Daily advertising spend</h2><p>Marketplace totals · latest 90 days</p></div></div><Table rows={data?.ads||[]} columns={[["Date","day",fmtDate],["Marketplace","marketplace"],["Ad spend","ads_spend_paise",money]]} empty="No ad spend records found. Import supported advertising reports to populate this view."/></section><p className="import-footnote">Read-only reporting. No ad campaigns or budgets are changed here.</p></div>;
 }
+

@@ -103,6 +103,12 @@ export async function POST(request: Request) {
       errors: parsed.errors.slice(0, 20),
       warnings,
       sample: parsed.sample,
+      flipkartPnl: parsed.flipkartPnl ? {
+        periodStart: parsed.flipkartPnl.periodStart,
+        periodEnd: parsed.flipkartPnl.periodEnd,
+        skuRows: parsed.flipkartPnl.skuRows.length,
+        orderRows: parsed.flipkartPnl.orderRows.length,
+      } : null,
       alreadyImported: existing?.status === "completed",
       existingJob: existing || null,
       canImport: validRows > 0 && duplicateTransactions === 0 && controlDifferencePaise <= 100 && existing?.status !== "completed" && !importInProgress,
@@ -113,3 +119,4 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: message }, { status });
   }
 }
+
