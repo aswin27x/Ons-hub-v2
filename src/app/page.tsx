@@ -108,10 +108,10 @@ export default function Home() {
   const maxSales = Math.max(1,...chart.map(d=>d.sales));
   const pnl = data?.pnl;
   if (!ready) return <main className="auth-shell"><section className="auth-card loading-state">Loading your secure workspace…</section></main>;
-  if (error) return <main className="auth-shell"><section className="auth-card"><div className="brand"><div className="brand-mark">O</div><div><strong>ONS</strong><span>BUSINESS HUB</span></div></div><h2>Workspace unavailable</h2><p className="error-state">{error}</p><button className="primary-button" onClick={()=>location.reload()}>Try again</button></section></main>;
+  if (error) return <main className="auth-shell"><section className="auth-card"><div className="brand"><div className="brand-mark">O</div><div><strong>ONS</strong><span>HUB</span></div></div><h2>Workspace unavailable</h2><p className="error-state">{error}</p><button className="primary-button" onClick={()=>location.reload()}>Try again</button></section></main>;
   return <main className="app-shell">
     <aside className={`sidebar ${mobileOpen?"sidebar-open":""}`}>
-      <div className="brand"><div className="brand-mark">O</div><div><strong>ONS</strong><span>BUSINESS HUB V2</span></div><button className="mobile-close" aria-label="Close menu" onClick={()=>setMobileOpen(false)}>×</button></div>
+      <div className="brand"><div className="brand-mark">O</div><div><strong>ONS</strong><span>HUB</span></div><button className="mobile-close" aria-label="Close menu" onClick={()=>setMobileOpen(false)}>×</button></div>
       <div className="workspace-switch"><div className="workspace-avatar">O</div><div className="workspace-copy"><b>{workspace?.name || "ONS Workspace"}</b><small>Seller workspace</small></div></div>
       {groups.map(group=><div className="nav-group" key={group.title}><p>{group.title}</p>{group.items.map(item=><button key={item} className={`nav-item ${active===item?"active":""}`} onClick={()=>{setActive(item);setMobileOpen(false);}}><span>{item}</span></button>)}</div>)}
       <div className="sidebar-bottom"><div className="profile"><div className="profile-avatar">A</div><div><b>Account</b><small>Signed in</small></div><button onClick={()=>void signOut()}>Sign out</button></div></div>
@@ -120,7 +120,7 @@ export default function Home() {
     <section className="main-area">
       <header className="topbar"><div className="top-left"><button className="menu-button" aria-label="Open navigation" onClick={()=>setMobileOpen(true)}>☰</button><div className="breadcrumbs">Workspace&nbsp; / &nbsp;<b>{active}</b></div></div><div className="top-actions"><span className="top-date">{data?.today?shortDate(data.today):"Today"}</span><div className="top-avatar">A</div></div></header>
       <div className="page-content">
-        <div className="welcome-row"><div><div className="eyebrow">ONS BUSINESS HUB · WORKSPACE</div><h1>{active==="Overview"?"Your business at a glance":active}</h1><p>{descriptions[active]}</p></div>{active==="Overview"&&<button className="refresh-button" onClick={()=>void loadOverview()}>↻ <span>Refresh</span></button>}</div>
+        <div className="welcome-row"><div><div className="eyebrow">ONS HUB · WORKSPACE</div><h1>{active==="Overview"?"Your business at a glance":active}</h1><p>{descriptions[active]}</p></div>{active==="Overview"&&<button className="refresh-button" onClick={()=>void loadOverview()}>↻ <span>Refresh</span></button>}</div>
         {active==="Overview" ? <>
           {dataError&&<div className="dashboard-error"><b>Dashboard data unavailable</b><span>{dataError}</span><button onClick={()=>void loadOverview()}>Retry</button></div>}
           <div className="section-heading"><div><h2>Performance overview</h2><p>{pnl?monthLabel(data!.month):"Current month"} · Updated just now</p></div><span className="live-dot">Live data</span></div>
@@ -157,7 +157,7 @@ export default function Home() {
           </div>
           <section className="panel profit-strip"><div><span className="eyebrow">THIS MONTH</span><h2>Profit breakdown</h2><p>Calculated from your existing finance views.</p></div><div className="profit-metrics"><div><small>Product cost</small><b>{pnl?money(pnl.cogs_paise):"—"}</b></div><div><small>Packing</small><b>{pnl?money(pnl.packing_paise):"—"}</b></div><div><small>Marketplace fees</small><b>{pnl?money(pnl.fees_paise):"—"}</b></div><div><small>Ads + expenses</small><b>{pnl?money(pnl.ads_paise+pnl.expenses_paise):"—"}</b></div></div></section>
         </> : active==="Imports" ? <ImportWorkspace/> : active==="Orders" ? <OrdersWorkspace/> : active==="Products" ? <ProductsWorkspace/> : ["Inventory","Returns"].includes(active) ? <OperationsWorkspace section={active as "Inventory" | "Returns"}/> : ["Profit","Payouts & settlements","Ads"].includes(active) ? <FinanceWorkspace section={active as "Profit" | "Payouts & settlements" | "Ads"}/> : active==="Expenses" ? <ExpensesWorkspace/> : active==="Settings" ? <SettingsWorkspace/> : <section className="panel empty-state"><h2>{active} workspace</h2><p>{descriptions[active]}</p><p>This module will be added in its scheduled milestone. Your existing data and database remain untouched.</p></section>}
-        <footer className="footer">© 2026 ONS Business Hub V2 <span>Secure workspace · Asia/Kolkata</span></footer>
+        <footer className="footer">© 2026 ONS Hub <span>Secure workspace · Asia/Kolkata</span></footer>
       </div>
     </section>
   </main>;
