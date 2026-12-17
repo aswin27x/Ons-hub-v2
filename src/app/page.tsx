@@ -68,10 +68,12 @@ export default function Home() {
     async function start() {
       try {
         // The server endpoint validates the session; avoid a second sequential auth request.
-        const [response] = await Promise.all([
-          fetch("/api/workspace", { cache: "no-store" }),
-          loadOverview(),
-        ]);
+        // Start both requests together, but don't hold the entire app shell
+        // behind the workspace lookup. Each data API still enforces its own auth.
+        const workspaceRequest = fetch("/api/workspace", { cache: "no-store" });
+        void loadOverview();
+        if (alive) setReady(true);
+        const response = await workspaceRequest;
         const payload = await response.json();
         if (!response.ok) {
           if (response.status === 401) { router.replace("/auth"); return; }
