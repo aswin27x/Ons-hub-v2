@@ -445,7 +445,7 @@ function parseFlipkartPnl(workbook: XLSX.WorkBook): ParsedImport {
     const isMoney = moneyFields.some(field => normalized === headerKey(field) || normalized.startsWith(headerKey(field) + " "));
     const isCount = /units|quantity|orders/.test(normalized);
     return [key, isMoney ? paise(value) : isCount ? numeric(value) : value];
-  })) as Record<string,string|number>[]);
+  })) as Record<string,string|number>);
   const summaryRows = worksheetRows(summarySheet);
   let periodStart: string | null = null, periodEnd: string | null = null;
   const summary: Record<string,string|number> = {};
