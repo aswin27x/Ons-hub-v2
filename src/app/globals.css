@@ -166,3 +166,11 @@
 /* Milestone 7 import intelligence */
 .import-history-filters{display:grid;grid-template-columns:minmax(180px,1fr) 160px 180px;gap:8px;margin:0 0 12px}.import-history-filters input,.import-history-filters select{width:100%;min-width:0;height:36px;border:1px solid var(--line);border-radius:7px;background:#fff;color:#536074;padding:0 10px;font-size:10px;outline:none}.import-history-filters input:focus,.import-history-filters select:focus{border-color:var(--purple);box-shadow:0 0 0 2px #6558d31a}
 @media(max-width:700px){.import-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.import-history-filters{grid-template-columns:1fr 1fr}.import-history-filters input{grid-column:1/-1}.import-history-panel{padding:15px}.import-preview-actions{flex-wrap:wrap}.import-preview-actions button{flex:1}}
+
+
+/* Keep the full navigation reachable on shorter desktop screens. */
+.sidebar{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#d8dbe4 transparent}
+.sidebar .nav-group,.sidebar .sidebar-bottom{flex-shrink:0}
+.sidebar::-webkit-scrollbar{width:5px}
+.sidebar::-webkit-scrollbar-thumb{background:#d8dbe4;border-radius:8px}
+.sidebar::-webkit-scrollbar-track{background:transparent}
