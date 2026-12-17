@@ -65,7 +65,6 @@ export default function Home() {
   },[]);
   useEffect(() => {
     let alive = true;
-    const supabase = createClient();
     async function start() {
       try {
         // The server endpoint validates the session; avoid a second sequential auth request.
