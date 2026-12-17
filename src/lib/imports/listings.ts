@@ -116,8 +116,8 @@ export function parseMarketplaceListings(fileName: string, buffer: Buffer): Pars
       errors.push(`Row ${sheet.index + index + 2}: missing ${!productTitle ? "product name" : "SKU"}.`);
       continue;
     }
-    if (productTitle.length > 200 || skuCode.length > 200) {
-      errors.push(`Row ${sheet.index + index + 2}: product name and SKU must each be 200 characters or fewer.`);
+    if (productTitle.length > 500 || skuCode.length > 200) {
+      errors.push(`Row ${sheet.index + index + 2}: product name must be 500 characters or fewer and SKU must be 200 characters or fewer.`);
       continue;
     }
     const listing = { skuCode, productTitle, category: pick(rawData, ...categoryCandidates) || null, rawData };
