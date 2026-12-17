@@ -1,7 +1,14 @@
 import * as XLSX from "xlsx";
 
 export type ImportMarketplace = "flipkart" | "meesho" | "amazon";
-export type ImportReportType = "orders" | "payments";
+export type ImportReportType = "orders" | "payments" | "flipkart_pnl";
+export type ParsedFlipkartPnl = {
+  periodStart: string | null;
+  periodEnd: string | null;
+  summary: Record<string, string | number>;
+  skuRows: Record<string, string | number>[];
+  orderRows: Record<string, string | number>[];
+};
 export type ParsedOrderItem = {
   productTitle: string;
   sku: string;
@@ -65,6 +72,7 @@ export type ParsedImport = {
   errors: string[];
   warnings: string[];
   sample: Array<{ orderId: string; date: string; product: string; amountPaise: number; status: string }>;
+  flipkartPnl?: ParsedFlipkartPnl;
 };
 
 const clean = (value: unknown) => String(value ?? "").replace(/^\uFEFF/, "").trim();
@@ -412,6 +420,55 @@ function parseMeeshoPayments(workbook: XLSX.WorkBook): ParsedImport {
   return result;
 }
 
+function parseFlipkartPnl(workbook: XLSX.WorkBook): ParsedImport {
+  const summarySheet = workbook.Sheets["Overall Summary"];
+  const skuSheet = workbook.Sheets["SKU-level P&L"];
+  const orderSheet = workbook.Sheets["Orders P&L"];
+  if (!summarySheet || !skuSheet || !orderSheet) {
+    throw new Error("This Flipkart P&L workbook must contain Overall Summary, SKU-level P&L and Orders P&L sheets.");
+  }
+  const toRows = (sheet: XLSX.WorkSheet, required: string[][]) => {
+    const rows = worksheetRows(sheet);
+    const headerIndex = findHeader(rows, required);
+    if (headerIndex < 0) return [];
+    const headers = rows[headerIndex].map(clean);
+    return rows.slice(headerIndex + 1).filter(values => values.some(value => clean(value) !== ""))
+      .map(values => asRecord(headers, values))
+      .filter(row => Object.values(row).some(Boolean));
+  };
+  const rawSkuRows = toRows(skuSheet, [["SKU ID"], ["Net Units"], ["Estimated Net Sales"]]);
+  const rawOrderRows = toRows(orderSheet, [["Order ID"], ["Order Item ID"], ["SKU Name"]]);
+  if (!rawSkuRows.length && !rawOrderRows.length) throw new Error("No data rows were found in the Flipkart P&L sheets.");
+  const moneyFields = ["Estimated Net Sales", "Sum of Order Item Value", "Accounted Net Sales", "Total Expenses", "Rewards & Other Benefits", "Bank Settlement", "Input Tax Credits", "Net Earnings", "Amount Settled", "Amount Pending", "Final Selling Price", "Order Item Value"];
+  const normalizeRows = (rows: Record<string,string>[]) => rows.map(row => Object.fromEntries(Object.entries(row).map(([key, value]) => {
+    const normalized = headerKey(key);
+    const isMoney = moneyFields.some(field => normalized === headerKey(field) || normalized.startsWith(headerKey(field) + " "));
+    const isCount = /units|quantity|orders/.test(normalized);
+    return [key, isMoney ? paise(value) : isCount ? numeric(value) : value];
+  })) as Record<string,string|number>[]);
+  const summaryRows = worksheetRows(summarySheet);
+  let periodStart: string | null = null, periodEnd: string | null = null;
+  const summary: Record<string,string|number> = {};
+  for (const row of summaryRows) {
+    const label = clean(row[0]);
+    const value = row[1];
+    if (!label || value === undefined || value === "") continue;
+    summary[label] = /sales|earnings|expenses|settlement|units|value|profit|returns|fees/i.test(label) ? paise(value) : clean(value);
+    if (/order dates? from|period from/i.test(label)) periodStart = excelDate(value);
+    if (/order dates? to|period to/i.test(label)) periodEnd = excelDate(value);
+  }
+  // Flipkart's standard report prints the date range as a descriptive cell near the top.
+  const summaryText = summaryRows.flat().map(clean).join(" ");
+  const range = summaryText.match(/(?:order dates?\s*:?\s*)?(\d{1,2}[/-]\d{1,2}[/-]\d{4})\s*(?:to|-)\s*(\d{1,2}[/-]\d{1,2}[/-]\d{4})/i);
+  if (range) { periodStart ||= excelDate(range[1]); periodEnd ||= excelDate(range[2]); }
+  return {
+    marketplace: "flipkart", reportType: "flipkart_pnl", rowCount: rawSkuRows.length + rawOrderRows.length,
+    orders: [], payments: [], settlements: [], totals: { salePaise: 0, refundPaise: 0, feesPaise: 0, netPaise: 0 },
+    errors: [], warnings: ["This P&L report is stored separately and does not update order, payment or payout totals."], sample: [],
+    flipkartPnl: { periodStart, periodEnd, summary, skuRows: normalizeRows(rawSkuRows), orderRows: normalizeRows(rawOrderRows) },
+  };
+}
+
 function parseAmazon(text: string): ParsedImport {
   const rows = parseDelimited(text.replace(/^\uFEFF/, ""), "\t");
   if (!rows.length) throw new Error("The Amazon settlement file is empty.");
@@ -526,7 +583,9 @@ export async function parseMarketplaceFile(fileName: string, buffer: Buffer): Pr
     const workbook = workbookFrom(buffer);
     if (workbook.Sheets["Order Payments"]) return parseMeeshoPayments(workbook);
     if (workbook.Sheets["Orders"] && workbook.Sheets["Summary of report"]) return parseFlipkartPayments(workbook);
-    throw new Error("Unrecognized Excel report. Supported workbooks: Flipkart payment report with Orders + Summary of report sheets, or Meesho report with Order Payments sheet.");
+    if (workbook.Sheets["Overall Summary"] && workbook.Sheets["SKU-level P&L"] && workbook.Sheets["Orders P&L"]) return parseFlipkartPnl(workbook);
+    throw new Error("Unrecognized Excel report. Supported workbooks: Flipkart payment report, Flipkart Profit & Loss report, or Meesho Order Payments report.");
   }
   throw new Error("Unsupported file type. Upload CSV, XLSX/XLS or Amazon TXT/TSV reports.");
 }
+
