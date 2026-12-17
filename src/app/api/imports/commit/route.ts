@@ -118,6 +118,29 @@ export async function POST(request: Request) {
     const { error: statusError } = await supabase.from("import_jobs").update({ status: "importing" }).eq("id", jobId);
     if (statusError) throw new Error(statusError.message);
 
+    if (parsed.flipkartPnl) {
+      const { error: reportError } = await supabase.from("flipkart_pnl_reports").insert({
+        workspace_id: workspaceId,
+        import_job_id: jobId,
+        file_sha256: fileSha256,
+        period_start: parsed.flipkartPnl.periodStart,
+        period_end: parsed.flipkartPnl.periodEnd,
+        summary: parsed.flipkartPnl.summary,
+        sku_rows: parsed.flipkartPnl.skuRows,
+        order_rows: parsed.flipkartPnl.orderRows,
+      });
+      if (reportError) throw new Error(reportError.message);
+      const { error: finishError } = await supabase.from("import_jobs").update({
+        status: "completed", imported_count: validRows, error_count: 0, error_summary: [],
+      }).eq("id", jobId);
+      if (finishError) throw new Error(finishError.message);
+      return NextResponse.json({
+        success: true, jobId, fileName: file.name, importedRows: validRows,
+        paymentRows: 0, settlements: 0, reportType: "flipkart_pnl",
+        skuRows: parsed.flipkartPnl.skuRows.length, orderRows: parsed.flipkartPnl.orderRows.length,
+      });
+    }
+
     const rows = parsed.orders;
     let createdOrders = 0;
     const orderIds = new Map<string, string>();
@@ -296,3 +319,4 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: message }, { status });
   }
 }
+
