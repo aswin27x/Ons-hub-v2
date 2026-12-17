@@ -38,6 +38,20 @@ export async function PATCH(request: Request, context: Context) {
       .select("id,marketplace_id,external_order_id,order_date,status,gross_amount_paise").eq("id", id).eq("workspace_id", workspaceId).maybeSingle();
     if (currentError) throw new Error(currentError.message);
     if (!current) return NextResponse.json({ error: "Order not found in this workspace." }, { status: 404 });
+    const identityChanged = current.marketplace_id !== marketplaceId || current.external_order_id !== externalOrderId;
+    if (identityChanged) {
+      const { count, error: paymentError } = await supabase.from("order_payments")
+        .select("external_order_id", { count: "exact", head: true })
+        .eq("workspace_id", workspaceId)
+        .eq("marketplace_id", current.marketplace_id)
+        .eq("external_order_id", current.external_order_id);
+      if (paymentError) throw new Error(paymentError.message);
+      if ((count || 0) > 0) {
+        return NextResponse.json({
+          error: "This order has linked marketplace payment records. Its marketplace and order ID cannot be changed because that would disconnect its financial history. Update its date, status or item details without changing its identity.",
+        }, { status: 409 });
+      }
+    }
     const { data: items, error: itemsError } = await supabase.from("order_items")
       .select("id").eq("order_id", id).eq("workspace_id", workspaceId);
     if (itemsError) throw new Error(itemsError.message);
