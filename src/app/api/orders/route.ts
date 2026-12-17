@@ -33,6 +33,8 @@ async function validateReferences(supabase: Awaited<ReturnType<typeof getImportC
   }
 }
 
+export const preferredRegion = "bom1";
+
 export async function GET(request: Request) {
   const perf = createApiPerformance("/api/orders");
   try {
