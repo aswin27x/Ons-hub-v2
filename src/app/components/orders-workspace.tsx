@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { timedApiFetch } from "@/lib/client-api-performance";
 
 type Marketplace = { id: string; code: string; display_name: string };
 type Sku = { id: string; sku_code: string; title: string };
@@ -34,7 +35,7 @@ export default function OrdersWorkspace() {
       const params = new URLSearchParams();
       if (query.trim()) params.set("q", query.trim());
       if (marketplaceFilter) params.set("marketplace", marketplaceFilter);
-      const response = await fetch(`/api/orders?${params.toString()}`, { cache: "no-store" });
+      const response = await timedApiFetch(`/api/orders?${params.toString()}`, { cache: "no-store" });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Could not load orders.");
       setOrders(payload.orders || []);
@@ -98,7 +99,7 @@ export default function OrdersWorkspace() {
     setError("");
     setNotice("");
     try {
-      const response = await fetch(editingId ? `/api/orders/${editingId}` : "/api/orders", {
+      const response = await timedApiFetch(editingId ? `/api/orders/${editingId}` : "/api/orders", {
         method: editingId ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -129,7 +130,7 @@ export default function OrdersWorkspace() {
     setError("");
     setNotice("");
     try {
-      const response = await fetch(`/api/orders/${order.id}`, { method: "DELETE" });
+      const response = await timedApiFetch(`/api/orders/${order.id}`, { method: "DELETE" });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Could not delete the order.");
       setNotice(`Order ${order.external_order_id} deleted.`);
