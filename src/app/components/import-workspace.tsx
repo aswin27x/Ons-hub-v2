@@ -25,6 +25,7 @@ type Preview = {
   alreadyImported: boolean;
   existingJob: { id: string; status: string; imported_count: number; created_at: string } | null;
   canImport: boolean;
+  flipkartPnl?: { periodStart: string | null; periodEnd: string | null; skuRows: number; orderRows: number } | null;
 };
 type ImportError = string | { message?: string; partial?: { ordersUpserted?: number; orderItemsUpserted?: number; paymentRowsUpserted?: number; settlementsUpserted?: number } };
 type ImportJob = {
@@ -37,7 +38,7 @@ const money = (paise: number) => new Intl.NumberFormat("en-IN", { style: "curren
 const dateTime = (value: string) => new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" }).format(new Date(value));
 const marketplaceNames: Record<string, string> = { flipkart: "Flipkart", meesho: "Meesho", amazon: "Amazon" };
 const marketplaceLabel = (value: string) => marketplaceNames[value] || value;
-const reportLabel = (value: string) => value === "orders" ? "Orders report" : value === "listings" ? "Product listings" : "Payments / settlement";
+const reportLabel = (value: string) => value === "orders" ? "Orders report" : value === "listings" ? "Product listings" : value === "flipkart_pnl" ? "Flipkart P&L" : "Payments / settlement";
 const statusLabel = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 const failureSummary = (job: ImportJob) => {
   if (job.status !== "failed") return "";
@@ -119,7 +120,7 @@ export default function ImportWorkspace() {
       const response = await fetch("/api/imports/commit", { method: "POST", body: form });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Import failed.");
-      setNotice(payload.alreadyImported ? payload.message : `${payload.importedRows} report rows imported. ${payload.paymentRows} payment rows saved and ${payload.settlements} payout summaries updated.`);
+      setNotice(payload.alreadyImported ? payload.message : payload.reportType === "flipkart_pnl" ? `Flipkart P&L saved: ${payload.skuRows} SKU rows and ${payload.orderRows} order rows. Existing order and payout totals were not changed.` : `${payload.importedRows} report rows imported. ${payload.paymentRows} payment rows saved and ${payload.settlements} payout summaries updated.`);
       setPreview((current) => current ? { ...current, alreadyImported: true, canImport: false } : current);
       await loadHistory();
     } catch (e) {
@@ -151,7 +152,7 @@ export default function ImportWorkspace() {
         <small>{file ? `${(file.size / 1024).toFixed(0)} KB · tap to replace` : "Choose from your phone or computer"}</small>
       </button>
       <div className="supported-reports">
-        <div><b>Flipkart</b><span>Orders CSV and payment XLSX</span></div>
+        <div><b>Flipkart</b><span>Orders CSV, payment XLSX and Profit &amp; Loss XLSX</span></div>
         <div><b>Meesho</b><span>Order Payments XLSX</span></div>
         <div><b>Amazon</b><span>Settlement TXT / TSV</span></div>
       </div>
@@ -177,6 +178,7 @@ export default function ImportWorkspace() {
         <div><small>Duplicate rows</small><b className={preview.duplicateTransactions ? "import-number-warning" : ""}>{preview.duplicateTransactions.toLocaleString("en-IN")}</b></div>
         <div><small>Existing records</small><b>{preview.existingTransactions.toLocaleString("en-IN")}</b></div>
       </div>
+      {preview.reportType === "flipkart_pnl" && preview.flipkartPnl && <div className="import-message import-message-warning">Flipkart P&amp;L report · {preview.flipkartPnl.periodStart || "start date unavailable"} to {preview.flipkartPnl.periodEnd || "end date unavailable"} · {preview.flipkartPnl.skuRows} SKU rows · {preview.flipkartPnl.orderRows} order rows. These figures will be saved in a separate report and will not alter order, payment or payout totals.</div>}
       {preview.reportType === "payments" && <div className="import-totals">
         <h3>Payment control totals</h3>
         <div className="import-total-grid">
