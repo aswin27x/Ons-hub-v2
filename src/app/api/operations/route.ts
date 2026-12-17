@@ -8,11 +8,13 @@ export async function GET(request: Request) {
   const perf = createApiPerformance("/api/operations");
   try {
     const supabase = await createClient();
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
-    if (authError || !user) return NextResponse.json({ error: authError?.message || "Unauthorized" }, { status: 401 });
-    const { data: membership, error: membershipError } = await supabase.from("workspace_members").select("workspace_id").eq("user_id", user.id).limit(1).maybeSingle();
-    if (membershipError) return NextResponse.json({ error: membershipError.message }, { status: 500 });
-    if (!membership?.workspace_id) return NextResponse.json({ error: "No workspace is linked to this account." }, { status: 404 });
+    // Verify the JWT locally rather than making a separate Auth network request.
+    const { data: { claims }, error: authError } = await supabase.auth.getClaims();
+    const userId = typeof claims?.sub === "string" ? claims.sub : null;
+    if (authError || !userId) return perf.finish(NextResponse.json({ error: authError?.message || "Unauthorized" }, { status: 401 }));
+    const { data: membership, error: membershipError } = await supabase.from("workspace_members").select("workspace_id").eq("user_id", userId).limit(1).maybeSingle();
+    if (membershipError) return perf.finish(NextResponse.json({ error: membershipError.message }, { status: 500 }));
+    if (!membership?.workspace_id) return perf.finish(NextResponse.json({ error: "No workspace is linked to this account." }, { status: 404 }));
     const workspaceId = membership.workspace_id;
     perf.mark("auth_workspace");
     const section = new URL(request.url).searchParams.get("section") === "Returns" ? "Returns" : "Inventory";
@@ -21,7 +23,7 @@ export async function GET(request: Request) {
         supabase.from("returns").select("id,marketplace_id,order_id,external_return_id,reason,status,refund_amount_paise,return_date,created_at").eq("workspace_id", workspaceId).order("return_date", { ascending: false }).limit(300),
         supabase.from("marketplaces").select("id,display_name").eq("workspace_id", workspaceId),
       ]);
-      if (returns.error) return NextResponse.json({ error: returns.error.message }, { status: 500 });
+      if (returns.error) return perf.finish(NextResponse.json({ error: returns.error.message }, { status: 500 }));
       if (marketplaces.error) return perf.finish(NextResponse.json({ error: marketplaces.error.message }, { status: 500 }));
       perf.mark("returns_queries");
       const names = new Map((marketplaces.data || []).map(m => [m.id, m.display_name]));
@@ -31,7 +33,7 @@ export async function GET(request: Request) {
       supabase.from("v_inventory").select("sku_id,sku,title,opening_stock,stock_as_of,reorder_level,unit_cost_paise,sold_units,returned_units,restocked_units,manual_moves,on_hand,tracked,units_per_day_30d,days_of_cover,suggested_order_units_30d,status").eq("workspace_id", workspaceId).order("status").order("title"),
       supabase.from("skus").select("id,product_id").eq("workspace_id", workspaceId),
     ]);
-    if (inventory.error) return NextResponse.json({ error: inventory.error.message }, { status: 500 });
+    if (inventory.error) return perf.finish(NextResponse.json({ error: inventory.error.message }, { status: 500 }));
     if (skus.error) return perf.finish(NextResponse.json({ error: skus.error.message }, { status: 500 }));
     perf.mark("inventory_queries");
     const productIds = [...new Set((skus.data || []).map(s => s.product_id).filter(Boolean))];
