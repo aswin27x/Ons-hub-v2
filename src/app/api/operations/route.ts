@@ -9,7 +9,7 @@ export async function GET(request: Request) {
   try {
     const supabase = await createClient();
     // Verify the JWT locally rather than making a separate Auth network request.
-    const { data: { claims }, error: authError } = await supabase.auth.getClaims();
+    const { data: claims, error: authError } = await supabase.auth.getClaims();
     const userId = typeof claims?.sub === "string" ? claims.sub : null;
     if (authError || !userId) return perf.finish(NextResponse.json({ error: authError?.message || "Unauthorized" }, { status: 401 }));
     const { data: membership, error: membershipError } = await supabase.from("workspace_members").select("workspace_id").eq("user_id", userId).limit(1).maybeSingle();
