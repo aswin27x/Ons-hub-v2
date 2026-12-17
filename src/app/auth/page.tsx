@@ -28,7 +28,7 @@ export default function AuthPage() {
     finally { setBusy(false); }
   }
   return <main className="auth-shell"><section className="auth-card">
-    <div className="brand auth-brand"><div className="brand-mark">O</div><div><strong>ONS</strong><span>BUSINESS HUB V2</span></div></div>
+    <div className="brand auth-brand"><div className="brand-mark">O</div><div><strong>ONS</strong><span>HUB</span></div></div>
     <div className="auth-copy"><div className="eyebrow">SELLER WORKSPACE</div><h1>{mode==="login"?"Welcome back":"Create your account"}</h1><p>Sign in to manage your marketplace operations securely.</p></div>
     <form onSubmit={submit} className="auth-form">
       <label>Email address<input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@company.com"/></label>
@@ -36,6 +36,6 @@ export default function AuthPage() {
       {message&&<p className="auth-message" role="status">{message}</p>}
       <button className="primary-button" disabled={busy}>{busy?"Please wait…":mode==="login"?"Sign in":"Create account"}</button>
     </form>
-    <p className="auth-switch">{mode==="login"?"New to ONS Business Hub?":"Already have an account?"} <button onClick={()=>{setMode(mode==="login"?"signup":"login");setMessage("");}}>{mode==="login"?"Create account":"Sign in"}</button></p>
+    <p className="auth-switch">{mode==="login"?"New to ONS Hub?":"Already have an account?"} <button onClick={()=>{setMode(mode==="login"?"signup":"login");setMessage("");}}>{mode==="login"?"Create account":"Sign in"}</button></p>
   </section></main>;
 }
