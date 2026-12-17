@@ -8,6 +8,8 @@ const safeInteger = (value: unknown) => {
   return Number.isSafeInteger(parsed) && Math.abs(parsed) <= 2147483647 ? parsed : null;
 };
 
+export const preferredRegion = "bom1";
+
 export async function GET() {
   const perf = createApiPerformance("/api/inventory");
   try {
