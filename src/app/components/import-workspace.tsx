@@ -37,7 +37,7 @@ const money = (paise: number) => new Intl.NumberFormat("en-IN", { style: "curren
 const dateTime = (value: string) => new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" }).format(new Date(value));
 const marketplaceNames: Record<string, string> = { flipkart: "Flipkart", meesho: "Meesho", amazon: "Amazon" };
 const marketplaceLabel = (value: string) => marketplaceNames[value] || value;
-const reportLabel = (value: string) => value === "orders" ? "Orders report" : "Payments / settlement";
+const reportLabel = (value: string) => value === "orders" ? "Orders report" : value === "listings" ? "Product listings" : "Payments / settlement";
 const statusLabel = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 const failureSummary = (job: ImportJob) => {
   if (job.status !== "failed") return "";
@@ -219,3 +219,4 @@ export default function ImportWorkspace() {
     <p className="import-footnote">Amounts are converted to paise row by row. Original source columns are retained in raw_data. Your existing database structure and RLS policies are used as-is.</p>
   </div>;
 }
+
