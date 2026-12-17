@@ -7,6 +7,8 @@ const safePaise = (value: unknown) => {
   return Number.isSafeInteger(number) && number >= 0 ? number : -1;
 };
 
+export const preferredRegion = "bom1";
+
 export async function GET() {
   const perf = createApiPerformance("/api/products");
   try {
