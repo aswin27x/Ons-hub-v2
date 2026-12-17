@@ -7,7 +7,7 @@ export async function GET() {
   try {
     const supabase = await createClient();
     // Verify the JWT locally; the workspace membership query remains protected by RLS.
-    const { data: { claims }, error: authError } = await supabase.auth.getClaims();
+    const { data: claims, error: authError } = await supabase.auth.getClaims();
     const userId = typeof claims?.sub === "string" ? claims.sub : null;
     if (authError) return NextResponse.json({error:authError.message},{status:401});
     if (!userId) return NextResponse.json({error:"Unauthorized"},{status:401});
