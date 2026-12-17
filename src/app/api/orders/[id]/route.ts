@@ -99,6 +99,22 @@ export async function DELETE(_request: Request, context: Context) {
   try {
     const { id } = await context.params;
     const { supabase, workspaceId } = await getImportContext();
+    const { data: order, error: lookupError } = await supabase.from("orders")
+      .select("id,marketplace_id,external_order_id")
+      .eq("id", id).eq("workspace_id", workspaceId).maybeSingle();
+    if (lookupError) throw new Error(lookupError.message);
+    if (!order) return NextResponse.json({ error: "Order not found in this workspace." }, { status: 404 });
+    const { count, error: paymentError } = await supabase.from("order_payments")
+      .select("external_order_id", { count: "exact", head: true })
+      .eq("workspace_id", workspaceId)
+      .eq("marketplace_id", order.marketplace_id)
+      .eq("external_order_id", order.external_order_id);
+    if (paymentError) throw new Error(paymentError.message);
+    if ((count || 0) > 0) {
+      return NextResponse.json({
+        error: "This order has linked marketplace payment records and cannot be deleted. Keep the financial history intact and correct the order details instead.",
+      }, { status: 409 });
+    }
     const { data, error } = await supabase.from("orders").delete()
       .eq("id", id).eq("workspace_id", workspaceId).select("id").maybeSingle();
     if (error) throw new Error(error.message);
