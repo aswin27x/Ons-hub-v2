@@ -47,19 +47,38 @@ export async function PATCH(request: Request) {
     if (!existing) return NextResponse.json({ error: "This SKU is not available in your workspace." }, { status: 404 });
     const productId = String(body.productId || "").trim();
     const productTitle = String(body.productTitle || "").trim();
+    let previousProductTitle: string | null = null;
+    let productTitleChanged = false;
     if (productId || productTitle) {
       if (!productId || !productTitle || productTitle.length > 200 || existing.product_id !== productId) {
         return NextResponse.json({ error: "Enter a valid product name linked to this SKU." }, { status: 400 });
       }
-      const { error: productUpdateError } = await supabase.from("products").update({ title: productTitle })
-        .eq("id", productId).eq("workspace_id", workspaceId);
-      if (productUpdateError) throw new Error(productUpdateError.message);
+      const { data: product, error: productLookupError } = await supabase.from("products")
+        .select("title").eq("id", productId).eq("workspace_id", workspaceId).maybeSingle();
+      if (productLookupError) throw new Error(productLookupError.message);
+      if (!product) return NextResponse.json({ error: "This product is not available in your workspace." }, { status: 404 });
+      previousProductTitle = product.title;
+      if (previousProductTitle !== productTitle) {
+        const { error: productUpdateError } = await supabase.from("products").update({ title: productTitle })
+          .eq("id", productId).eq("workspace_id", workspaceId);
+        if (productUpdateError) throw new Error(productUpdateError.message);
+        productTitleChanged = true;
+      }
     }
     const { error: updateError } = await supabase.from("skus").update({
       unit_cost_paise: unitCostPaise,
       packing_cost_paise: packingCostPaise,
     }).eq("id", skuId).eq("workspace_id", workspaceId);
-    if (updateError) throw new Error(updateError.message);
+    if (updateError) {
+      if (productTitleChanged && previousProductTitle !== null && productId) {
+        const { error: rollbackError } = await supabase.from("products").update({ title: previousProductTitle })
+          .eq("id", productId).eq("workspace_id", workspaceId);
+        if (rollbackError) {
+          throw new Error(`SKU cost update failed: ${updateError.message}. Product title rollback also failed: ${rollbackError.message}. Product ${productId} may need review.`);
+        }
+      }
+      throw new Error(`SKU update failed; any product title change was rolled back. ${updateError.message}`);
+    }
     return NextResponse.json({ success: true, skuId });
   } catch (error) {
     const message = errorMessage(error);
