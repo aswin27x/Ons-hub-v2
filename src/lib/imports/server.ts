@@ -4,7 +4,7 @@ export async function getImportContext() {
   const supabase = await createClient();
   // Verify the access token locally using Supabase's JWT claims helper.
   // Unlike getUser(), this avoids a separate Auth HTTP request on every API call.
-  const { data: { claims }, error: authError } = await supabase.auth.getClaims();
+  const { data: claims, error: authError } = await supabase.auth.getClaims();
   const userId = typeof claims?.sub === "string" ? claims.sub : null;
   if (authError || !userId) throw new Error(authError?.message || "You must be signed in to import reports.");
   const { data: membership, error: membershipError } = await supabase
