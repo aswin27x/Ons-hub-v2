@@ -67,22 +67,28 @@ export default function Home() {
     let alive = true;
     async function start() {
       try {
-        // The server endpoint validates the session; avoid a second sequential auth request.
-        // Start both requests together, but don't hold the entire app shell
-        // behind the workspace lookup. Each data API still enforces its own auth.
-        const workspaceRequest = fetch("/api/workspace", { cache: "no-store" });
-        void loadOverview();
-        if (alive) setReady(true);
-        const response = await workspaceRequest;
+        // Confirm the server-side session before rendering any dashboard UI or
+        // requesting dashboard data. This prevents a signed-out visitor from
+        // seeing an auth error behind the dashboard during the first load.
+        const response = await fetch("/api/workspace", { cache: "no-store" });
         const payload = await response.json();
         if (!response.ok) {
-          if (response.status === 401) { router.replace("/auth"); return; }
+          if (response.status === 401) {
+            router.replace("/auth");
+            return;
+          }
           throw new Error(payload.error || "Could not load your workspace.");
         }
-        if (alive) setWorkspace(payload.workspace);
+        if (!alive) return;
+        setWorkspace(payload.workspace);
+        await loadOverview();
+        if (alive) setReady(true);
       } catch (e) {
-        if (alive) setError(e instanceof Error ? e.message : "Could not initialize your workspace.");
-      } finally { if (alive) setReady(true); }
+        if (alive) {
+          setError(e instanceof Error ? e.message : "Could not initialize your workspace.");
+          setReady(true);
+        }
+      }
     }
     void start();
     const { data: listener } = createClient().auth.onAuthStateChange((event) => {
