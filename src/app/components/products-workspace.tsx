@@ -211,7 +211,7 @@ export default function ProductsWorkspace() {
         <div className="panel-heading"><div><h2 id="product-cost-title">Edit product &amp; SKU</h2><p>{editing.sku_code} · {editing.product?.title || editing.title}</p></div><button className="order-modal-close" type="button" aria-label="Close form" onClick={() => setEditing(null)}>×</button></div>
         <form onSubmit={(event) => void saveCosts(event)}>
           <div className="order-form-grid">
-            {editing.product && <label className="order-form-full">Product name<input required maxLength={200} value={form.productTitle} onChange={(event) => setForm((current) => ({ ...current, productTitle: event.target.value }))} placeholder="e.g. Red Jasper for Aquarium 1kg" /></label>}
+            {editing.product && <label className="order-form-full">Product name<input required maxLength={500} value={form.productTitle} onChange={(event) => setForm((current) => ({ ...current, productTitle: event.target.value }))} placeholder="e.g. Red Jasper for Aquarium 1kg" /></label>}
             <label>Purchase cost per unit (₹)<input required type="number" min="0" step="0.01" value={form.unitCost} onChange={(event) => setForm((current) => ({ ...current, unitCost: event.target.value }))} /></label>
             <label>Packing cost per unit (₹)<input required type="number" min="0" step="0.01" value={form.packingCost} onChange={(event) => setForm((current) => ({ ...current, packingCost: event.target.value }))} /></label>
           </div>
