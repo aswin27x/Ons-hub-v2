@@ -6,14 +6,16 @@ export const preferredRegion = "bom1";
 export async function GET() {
   try {
     const supabase = await createClient();
-    const { data:{user}, error:authError } = await supabase.auth.getUser();
+    // Verify the JWT locally; the workspace membership query remains protected by RLS.
+    const { data: { claims }, error: authError } = await supabase.auth.getClaims();
+    const userId = typeof claims?.sub === "string" ? claims.sub : null;
     if (authError) return NextResponse.json({error:authError.message},{status:401});
-    if (!user) return NextResponse.json({error:"Unauthorized"},{status:401});
+    if (!userId) return NextResponse.json({error:"Unauthorized"},{status:401});
 
     const { data:membership, error:memberError } = await supabase
       .from("workspace_members")
       .select("workspace_id,role,workspaces(id,name)")
-      .eq("user_id",user.id)
+      .eq("user_id",userId)
       .limit(1)
       .maybeSingle();
     if (memberError) return NextResponse.json({error:memberError.message},{status:500});
