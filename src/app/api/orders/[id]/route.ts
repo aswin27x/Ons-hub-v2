@@ -35,7 +35,7 @@ export async function PATCH(request: Request, context: Context) {
     const totalPricePaise = quantity * unitPricePaise;
     if (!Number.isSafeInteger(totalPricePaise)) return NextResponse.json({ error: "Order total is too large." }, { status: 400 });
     const { data: current, error: currentError } = await supabase.from("orders")
-      .select("id").eq("id", id).eq("workspace_id", workspaceId).maybeSingle();
+      .select("id,marketplace_id,external_order_id,order_date,status,gross_amount_paise").eq("id", id).eq("workspace_id", workspaceId).maybeSingle();
     if (currentError) throw new Error(currentError.message);
     if (!current) return NextResponse.json({ error: "Order not found in this workspace." }, { status: 404 });
     const { data: items, error: itemsError } = await supabase.from("order_items")
@@ -75,7 +75,19 @@ export async function PATCH(request: Request, context: Context) {
     const itemResult = items?.[0]?.id
       ? await supabase.from("order_items").update(itemPayload).eq("id", items[0].id).eq("workspace_id", workspaceId)
       : await supabase.from("order_items").insert(itemPayload);
-    if (itemResult.error) throw new Error(itemResult.error.message);
+    if (itemResult.error) {
+      const { error: rollbackError } = await supabase.from("orders").update({
+        marketplace_id: current.marketplace_id,
+        external_order_id: current.external_order_id,
+        order_date: current.order_date,
+        status: current.status,
+        gross_amount_paise: current.gross_amount_paise,
+      }).eq("id", id).eq("workspace_id", workspaceId);
+      if (rollbackError) {
+        throw new Error(`Order item save failed: ${itemResult.error.message}. Restoring the order also failed: ${rollbackError.message}. Order ${id} may need review.`);
+      }
+      throw new Error(`Order item save failed; the order changes were rolled back. ${itemResult.error.message}`);
+    }
     return NextResponse.json({ success: true, id });
   } catch (error) {
     const message = errorMessage(error);
