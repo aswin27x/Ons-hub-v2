@@ -56,7 +56,7 @@ export async function PATCH(request: Request) {
     let previousProductTitle: string | null = null;
     let productTitleChanged = false;
     if (productId || productTitle) {
-      if (!productId || !productTitle || productTitle.length > 200 || existing.product_id !== productId) {
+      if (!productId || !productTitle || productTitle.length > 500 || existing.product_id !== productId) {
         return NextResponse.json({ error: "Enter a valid product name linked to this SKU." }, { status: 400 });
       }
       const { data: product, error: productLookupError } = await supabase.from("products")
@@ -91,3 +91,4 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: message }, { status: /sign in|workspace|auth session|unauthorized/i.test(message) ? 401 : 400 });
   }
 }
+
