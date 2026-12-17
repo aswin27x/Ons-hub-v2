@@ -1,16 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { timedApiFetch } from "@/lib/client-api-performance";
 
 type Product = { id: string; title: string; brand: string | null; category: string | null; hsn_code: string | null; gst_rate: number | null; active: boolean };
 type Performance = { units: number; orders: number; settled_orders: number; returned_orders: number; return_rate_pct: number | null; profit_paise: number; margin_pct: number | null; cost_missing: boolean } | null;
 type CostItem = { id: string; product_id: string | null; sku_code: string; title: string; unit_cost_paise: number; packing_cost_paise: number; opening_stock: number; reorder_level: number; stock_as_of: string | null; product: Product | null; performance: Performance };
 type CostForm = { unitCost: string; packingCost: string; productTitle: string };
+type ListingPreview = {
+  fileName: string; fileSha256: string; marketplace: string; rowCount: number; validRows: number;
+  newSkus: number; existingSkus: number; productNamesToFix: number; errors: string[]; warnings: string[];
+  sample: { productName: string; sku: string }[]; alreadyImported: boolean; importInProgress: boolean;
+  canImport: boolean; marketplaceConfigured: boolean;
+};
 const money = (paise: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(paise || 0) / 100);
 const rupees = (paise: number) => (Number(paise || 0) / 100).toFixed(2);
 
 export default function ProductsWorkspace() {
+  const listingInputRef = useRef<HTMLInputElement>(null);
   const [items, setItems] = useState<CostItem[]>([]);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
@@ -19,6 +26,12 @@ export default function ProductsWorkspace() {
   const [notice, setNotice] = useState("");
   const [editing, setEditing] = useState<CostItem | null>(null);
   const [form, setForm] = useState<CostForm>({ unitCost: "", packingCost: "", productTitle: "" });
+  const [listingFile, setListingFile] = useState<File | null>(null);
+  const [listingPreview, setListingPreview] = useState<ListingPreview | null>(null);
+  const [previewingListings, setPreviewingListings] = useState(false);
+  const [importingListings, setImportingListings] = useState(false);
+  const [listingError, setListingError] = useState("");
+  const [listingNotice, setListingNotice] = useState("");
 
   const loadItems = useCallback(async () => {
     setLoading(true);
@@ -44,6 +57,49 @@ export default function ProductsWorkspace() {
   }, [items, query]);
   const missingCount = items.filter((item) => Number(item.unit_cost_paise || 0) <= 0).length;
   const totalUnitCost = items.reduce((sum, item) => sum + Number(item.unit_cost_paise || 0), 0);
+
+  async function chooseListing(file: File | null) {
+    setListingFile(file);
+    setListingPreview(null);
+    setListingError("");
+    setListingNotice("");
+    if (!file) return;
+    setPreviewingListings(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const response = await timedApiFetch("/api/products/import/preview", { method: "POST", body: form });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Could not preview this listing file.");
+      setListingPreview(payload as ListingPreview);
+    } catch (e) {
+      setListingError(e instanceof Error ? e.message : "Could not preview this listing file.");
+    } finally {
+      setPreviewingListings(false);
+    }
+  }
+
+  async function importListings() {
+    if (!listingFile || !listingPreview?.canImport || importingListings) return;
+    setImportingListings(true);
+    setListingError("");
+    setListingNotice("");
+    try {
+      const form = new FormData();
+      form.append("file", listingFile);
+      form.append("fileSha256", listingPreview.fileSha256);
+      const response = await timedApiFetch("/api/products/import", { method: "POST", body: form });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Product listing import failed.");
+      setListingNotice(payload.alreadyImported ? payload.message : `Imported ${payload.importedRows} ${payload.marketplace} listings: ${payload.skusCreated} new SKUs, ${payload.skusUpdated} updated, ${payload.productsRenamed} product names corrected. Costs and existing stock were left unchanged.`);
+      setListingPreview((current) => current ? { ...current, alreadyImported: true, canImport: false } : current);
+      await loadItems();
+    } catch (e) {
+      setListingError(e instanceof Error ? e.message : "Product listing import failed.");
+    } finally {
+      setImportingListings(false);
+    }
+  }
 
   function openEditor(item: CostItem) {
     setEditing(item);
@@ -93,6 +149,43 @@ export default function ProductsWorkspace() {
     </section>
     {error && <div className="import-message import-message-error">{error}</div>}
     {notice && <div className="import-message import-message-success">{notice}</div>}
+    <section className="panel products-listing-import">
+      <div className="panel-heading"><div><h2>Import marketplace listings</h2><p>Add product names and seller SKUs from your platform exports.</p></div><span className="import-file-types">CSV · XLS · XLSX</span></div>
+      <input ref={listingInputRef} className="import-file-input" type="file" accept=".csv,.xls,.xlsx" onChange={(event) => void chooseListing(event.target.files?.[0] || null)} />
+      <button className="import-dropzone" type="button" onClick={() => listingInputRef.current?.click()} disabled={previewingListings || importingListings}>
+        <span className="import-upload-icon">↑</span>
+        <b>{listingFile ? listingFile.name : "Choose a listings export"}</b>
+        <small>{listingFile ? `${(listingFile.size / 1024).toFixed(0)} KB · select another file` : "Amazon Active Listings, Flipkart listing export, or Meesho inventory update file · one file at a time · 12 MB maximum"}</small>
+      </button>
+      <div className="supported-reports">
+        <div><b>Amazon</b><span>Product name and seller SKU</span></div>
+        <div><b>Flipkart</b><span>Listing title and seller SKU</span></div>
+        <div><b>Meesho</b><span>Product name and style/variation ID</span></div>
+      </div>
+      <p className="orders-list-footnote">The listing name is saved as the product name and the marketplace identifier stays in the SKU field. Existing matching SKU names are corrected when they currently repeat the SKU. Costs and existing stock are not changed.</p>
+      {previewingListings && <div className="import-progress">Reading listing rows and matching existing products…</div>}
+      {listingError && <div className="import-message import-message-error">{listingError}</div>}
+      {listingNotice && <div className="import-message import-message-success">{listingNotice}</div>}
+      {listingPreview && <div className="products-listing-preview">
+        <div className="panel-heading"><div><h3>Preview · {listingPreview.marketplace}</h3><p>{listingPreview.fileName}</p></div><span>{listingPreview.alreadyImported ? "Already imported" : `${listingPreview.validRows} listings`}</span></div>
+        <div className="import-stat-grid">
+          <div><small>New SKUs</small><b>{listingPreview.newSkus}</b></div>
+          <div><small>Existing SKUs</small><b>{listingPreview.existingSkus}</b></div>
+          <div><small>Product names to correct</small><b>{listingPreview.productNamesToFix}</b></div>
+          <div><small>Rows to review</small><b className={listingPreview.errors.length ? "import-number-warning" : ""}>{listingPreview.errors.length}</b></div>
+        </div>
+        {!listingPreview.marketplaceConfigured && <div className="import-message import-message-error">This marketplace is not configured for the current workspace.</div>}
+        {listingPreview.alreadyImported && <div className="import-message import-message-warning">This exact file is already imported. No duplicate rows will be created.</div>}
+        {listingPreview.importInProgress && <div className="import-message import-message-warning">This exact file is already being imported. Refresh import history before retrying.</div>}
+        {listingPreview.warnings.map((warning, index) => <p className="import-message import-message-warning" key={index}>{warning}</p>)}
+        {listingPreview.errors.length > 0 && <div className="import-error-list"><b>Rows to review</b>{listingPreview.errors.map((message, index) => <p key={index}>{message}</p>)}</div>}
+        {listingPreview.sample.length > 0 && <div className="import-table-wrap"><table><thead><tr><th>Product name</th><th>SKU</th></tr></thead><tbody>{listingPreview.sample.map((row, index) => <tr key={`${row.sku}-${index}`}><td>{row.productName}</td><td>{row.sku}</td></tr>)}</tbody></table></div>}
+        <div className="order-form-actions">
+          <button className="secondary-button" type="button" onClick={() => { setListingFile(null); setListingPreview(null); setListingError(""); setListingNotice(""); if (listingInputRef.current) listingInputRef.current.value = ""; }}>Clear preview</button>
+          <button className="primary-button" type="button" onClick={() => void importListings()} disabled={!listingPreview.canImport || importingListings || previewingListings}>{importingListings ? "Importing…" : "Import products"}</button>
+        </div>
+      </div>}
+    </section>
     <section className="product-cost-stats">
       <article className="panel"><small>SKUs in catalogue</small><b>{items.length.toLocaleString("en-IN")}</b><span>Across your workspace</span></article>
       <article className="panel"><small>Costs to review</small><b className={missingCount ? "cost-warning" : ""}>{missingCount.toLocaleString("en-IN")}</b><span>Purchase cost is zero or missing</span></article>
@@ -129,3 +222,4 @@ export default function ProductsWorkspace() {
     </div>}
   </div>;
 }
+
