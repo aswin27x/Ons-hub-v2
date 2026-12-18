@@ -28,7 +28,7 @@ const descriptions: Record<string,string> = {
   Imports:"Upload marketplace reports and review import history.", Settings:"Workspace defaults and operating preferences.",
 };
 type OverviewData = {
-  today: string; month: string;
+  today: string; month: string; reportStartDate: string;
   pnl: null | { orders:number; returned_orders:number; sale_paise:number; refund_paise:number; fees_paise:number; net_settlement_paise:number; cogs_paise:number; packing_paise:number; order_profit_paise:number; ads_paise:number; expenses_paise:number; net_profit_paise:number };
   daily: { day:string; marketplace:string; orders:number; returned_orders:number; pending_orders:number; sale_paise:number; profit_paise:number; cost_missing:boolean }[];
   marketplaces: { marketplace:string; orders:number; sales:number; profit:number }[];
@@ -129,19 +129,19 @@ export default function Home() {
         <div className="welcome-row"><div><div className="eyebrow">ONS HUB · WORKSPACE</div><h1>{active==="Overview"?"Your business at a glance":active}</h1><p>{descriptions[active]}</p></div>{active==="Overview"&&<button className="refresh-button" onClick={()=>void loadOverview()}>↻ <span>Refresh</span></button>}</div>
         {active==="Overview" ? <>
           {dataError&&<div className="dashboard-error"><b>Dashboard data unavailable</b><span>{dataError}</span><button onClick={()=>void loadOverview()}>Retry</button></div>}
-          <div className="section-heading"><div><h2>Performance overview</h2><p>{pnl?monthLabel(data!.month):"Current month"} · Updated just now</p></div><span className="live-dot">Live data</span></div>
+          <div className="section-heading"><div><h2>Performance overview</h2><p>Reporting period · December 1, 2026 onward · Updated just now</p></div><span className="live-dot">Live data</span></div>
           <div className="kpi-grid">
-            <article className="kpi-card"><div className="kpi-top"><span>Net profit</span><span className="kpi-icon purple">₹</span></div><strong>{pnl?money(pnl.net_profit_paise):"—"}</strong><small>{pnl?"After product cost, packing, ads & expenses":"No current-month data yet"}</small></article>
-            <article className="kpi-card"><div className="kpi-top"><span>Sales settled</span><span className="kpi-icon blue">↗</span></div><strong>{pnl?money(pnl.sale_paise):"—"}</strong><small>{pnl?number(pnl.orders)+" orders this month":"Awaiting order data"}</small></article>
+            <article className="kpi-card"><div className="kpi-top"><span>Net profit</span><span className="kpi-icon purple">₹</span></div><strong>{pnl?money(pnl.net_profit_paise):"—"}</strong><small>{pnl?"After product cost, packing, ads & expenses":"No reporting-period data yet"}</small></article>
+            <article className="kpi-card"><div className="kpi-top"><span>Sales</span><span className="kpi-icon blue">↗</span></div><strong>{pnl?money(pnl.sale_paise):"—"}</strong><small>{pnl?number(pnl.orders)+" orders since Dec 1":"Awaiting order data"}</small></article>
             <article className="kpi-card"><div className="kpi-top"><span>Net settlements</span><span className="kpi-icon green">⇄</span></div><strong>{pnl?money(pnl.net_settlement_paise):"—"}</strong><small>{pnl?"After marketplace deductions":"Awaiting payment reports"}</small></article>
-            <article className="kpi-card"><div className="kpi-top"><span>Pending orders</span><span className="kpi-icon amber">◷</span></div><strong>{number((data?.daily||[]).reduce((sum,row)=>sum+Number(row.pending_orders||0),0))}</strong><small>Unsettled orders · last 30 days</small></article>
+            <article className="kpi-card"><div className="kpi-top"><span>Pending orders</span><span className="kpi-icon amber">◷</span></div><strong>{number((data?.daily||[]).reduce((sum,row)=>sum+Number(row.pending_orders||0),0))}</strong><small>Unsettled orders · since Dec 1, 2026</small></article>
           </div>
           <div className="dashboard-grid">
-            <section className="panel sales-panel"><div className="panel-heading"><div><h2>Sales trend</h2><p>Daily settled sales · last 14 active days</p></div><span className="chart-total">{money(chart.reduce((sum,d)=>sum+d.sales,0))}</span></div>
+            <section className="panel sales-panel"><div className="panel-heading"><div><h2>Sales trend</h2><p>Daily sales · last 14 active days</p></div><span className="chart-total">{money(chart.reduce((sum,d)=>sum+d.sales,0))}</span></div>
               {chart.length ? <div className="bar-chart" role="img" aria-label="Daily sales bar chart">{chart.map((d,i)=><div className="bar-column" key={d.day} title={shortDate(d.day)+": "+money(d.sales)}><div className="bar-track"><div className="bar-fill" style={{height:`${Math.max(4,d.sales/maxSales*100)}%`}}/></div><span>{i%2===0?shortDate(d.day).split(" ")[0]:""}</span></div>)}</div>:<div className="chart-empty">Sales trend will appear after marketplace reports are imported.</div>}
               <div className="chart-legend"><span><i/> Sales</span><small>Values shown in INR</small></div>
             </section>
-            <section className="panel marketplace-panel"><div className="panel-heading"><div><h2>Marketplace performance</h2><p>Last 30 days · by sales</p></div></div>
+            <section className="panel marketplace-panel"><div className="panel-heading"><div><h2>Marketplace performance</h2><p>Since December 1, 2026 · by sales</p></div></div>
               {data?.marketplaces.length ? <div className="market-list">{data.marketplaces.map(m=><div className="market-row" key={m.marketplace}><div className={`market-logo ${marketplaceTone(m.marketplace)}`}>{marketplaceName(m.marketplace).slice(0,1)}</div><div className="market-info"><b>{marketplaceName(m.marketplace)}</b><small>{number(m.orders)} orders</small></div><div className="market-value"><b>{money(m.sales)}</b><small>{money(m.profit)} profit</small></div></div>)}</div>:<div className="small-empty">Marketplace totals will appear when sales are available.</div>}
             </section>
           </div>
@@ -161,7 +161,7 @@ export default function Home() {
               {data?.imports.length ? <div className="simple-list">{data.imports.map((job,i)=><div className="simple-row" key={job.file_name+i}><div className="simple-main"><b>{job.file_name}</b><small>{job.report_type} · {shortDate(job.created_at.slice(0,10))}</small></div><span className={`import-status import-${job.status}`}>{job.status}</span></div>)}</div>:<div className="small-empty">No files imported yet. Upload a report to get started.</div>}
             </section>
           </div>
-          <section className="panel profit-strip"><div><span className="eyebrow">THIS MONTH</span><h2>Profit breakdown</h2><p>Calculated from your existing finance views.</p></div><div className="profit-metrics"><div><small>Product cost</small><b>{pnl?money(pnl.cogs_paise):"—"}</b></div><div><small>Packing</small><b>{pnl?money(pnl.packing_paise):"—"}</b></div><div><small>Marketplace fees</small><b>{pnl?money(pnl.fees_paise):"—"}</b></div><div><small>Ads + expenses</small><b>{pnl?money(pnl.ads_paise+pnl.expenses_paise):"—"}</b></div></div></section>
+          <section className="panel profit-strip"><div><span className="eyebrow">CURRENT REPORTING PERIOD</span><h2>Profit breakdown</h2><p>December 1, 2026 onward · calculated from existing finance views.</p></div><div className="profit-metrics"><div><small>Product cost</small><b>{pnl?money(pnl.cogs_paise):"—"}</b></div><div><small>Packing</small><b>{pnl?money(pnl.packing_paise):"—"}</b></div><div><small>Marketplace fees</small><b>{pnl?money(pnl.fees_paise):"—"}</b></div><div><small>Ads + expenses</small><b>{pnl?money(pnl.ads_paise+pnl.expenses_paise):"—"}</b></div></div></section>
         </> : active==="Imports" ? <ImportWorkspace/> : active==="Orders" ? <OrdersWorkspace/> : active==="Products" ? <ProductsWorkspace/> : ["Inventory","Returns"].includes(active) ? <OperationsWorkspace section={active as "Inventory" | "Returns"}/> : ["Profit","Payouts & settlements","Ads"].includes(active) ? <FinanceWorkspace section={active as "Profit" | "Payouts & settlements" | "Ads"}/> : active==="Expenses" ? <ExpensesWorkspace/> : active==="Settings" ? <SettingsWorkspace/> : <section className="panel empty-state"><h2>{active} workspace</h2><p>{descriptions[active]}</p><p>This module will be added in its scheduled milestone. Your existing data and database remain untouched.</p></section>}
         <footer className="footer">© 2026 ONS Hub <span>Secure workspace · Asia/Kolkata</span></footer>
       </div>
