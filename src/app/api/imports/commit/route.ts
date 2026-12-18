@@ -166,6 +166,22 @@ export async function POST(request: Request) {
       for (const [id, orderId] of existingOrders) orderIds.set(id, orderId);
     }
 
+    // A successful order upsert must always resolve every external order ID before
+    // writing order_items. If PostgREST returns an incomplete representation, recover
+    // the IDs with a workspace-scoped read instead of silently skipping those items.
+    const unresolvedOrderIds = externalIds.filter((externalId) => !orderIds.has(externalId));
+    for (const batch of chunks(unresolvedOrderIds)) {
+      const { data, error } = await supabase.from("orders").select("id,external_order_id")
+        .eq("workspace_id", workspaceId).eq("marketplace_id", marketplace.id)
+        .in("external_order_id", batch);
+      if (error) throw new Error(`Could not resolve imported order IDs before saving items: ${error.message}`);
+      for (const row of data || []) orderIds.set(row.external_order_id, row.id);
+    }
+    const stillUnresolved = externalIds.filter((externalId) => !orderIds.has(externalId));
+    if (stillUnresolved.length) {
+      throw new Error(`Order import stopped before item writes: could not resolve ${stillUnresolved.length} order ID(s). No order items were silently skipped.`);
+    }
+
     const skuResult = await supabase.from("skus").select("id,sku_code").eq("workspace_id", workspaceId);
     if (skuResult.error) throw new Error(skuResult.error.message);
     const skuMap = new Map<string, string>((skuResult.data || []).map((sku) => [normalize(sku.sku_code), sku.id] as [string, string]));
