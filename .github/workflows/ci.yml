@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feat/milestone-6-settlement-reconciliation
+      - feat/ons-micro-interactions
   push:
     branches:
       - feat/milestone-7-import-intelligence
