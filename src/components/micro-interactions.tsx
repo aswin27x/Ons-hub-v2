@@ -104,7 +104,7 @@ export default function MicroInteractionsProvider({ children }: { children: Reac
                   <p className="ons-command-label">QUICK NAVIGATION</p>
                   {filteredItems.length ? filteredItems.map((item) => <button className="ons-command-item" key={item.key} onClick={() => { setPaletteOpen(false); item.run(); }}><span>{item.label}</span><small>{item.hint}</small><span className="ons-command-enter">↵</span></button>) : <div className="ons-command-empty">No matching pages found.</div>}
                 </div>
-                <footer><span><Command size={12} /> K</span> to open <span>↑ ↓</span> browse <span>ESC</span> close</footer>
+                <footer><span><Command size={12} /> K</span> to open <span>ENTER</span> select <span>ESC</span> close</footer>
               </section>
             </div>
           )}
