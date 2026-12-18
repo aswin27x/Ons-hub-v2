@@ -220,7 +220,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 
 
-/* ONS animated, searchable sidebar */
+/* ONS animated, searchable sidebar — desktop collapse and mobile drawer */
 .sidebar{width:252px;min-width:252px;padding:19px 13px 14px;overflow:hidden;transition:width .24s cubic-bezier(.2,.75,.25,1),min-width .24s cubic-bezier(.2,.75,.25,1),padding .24s ease}
 .sidebar-brand{position:relative;min-height:43px;padding:0 5px 18px;gap:10px;flex:none}
 .brand-wordmark{min-width:0;white-space:nowrap;overflow:hidden;transition:opacity .16s ease,width .2s ease}
