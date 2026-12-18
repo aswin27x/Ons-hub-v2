@@ -35,9 +35,23 @@ export async function PATCH(request: Request, context: Context) {
     const totalPricePaise = quantity * unitPricePaise;
     if (!Number.isSafeInteger(totalPricePaise)) return NextResponse.json({ error: "Order total is too large." }, { status: 400 });
     const { data: current, error: currentError } = await supabase.from("orders")
-      .select("id").eq("id", id).eq("workspace_id", workspaceId).maybeSingle();
+      .select("id,marketplace_id,external_order_id,order_date,status,gross_amount_paise").eq("id", id).eq("workspace_id", workspaceId).maybeSingle();
     if (currentError) throw new Error(currentError.message);
     if (!current) return NextResponse.json({ error: "Order not found in this workspace." }, { status: 404 });
+    const identityChanged = current.marketplace_id !== marketplaceId || current.external_order_id !== externalOrderId;
+    if (identityChanged) {
+      const { count, error: paymentError } = await supabase.from("order_payments")
+        .select("external_order_id", { count: "exact", head: true })
+        .eq("workspace_id", workspaceId)
+        .eq("marketplace_id", current.marketplace_id)
+        .eq("external_order_id", current.external_order_id);
+      if (paymentError) throw new Error(paymentError.message);
+      if ((count || 0) > 0) {
+        return NextResponse.json({
+          error: "This order has linked marketplace payment records. Its marketplace and order ID cannot be changed because that would disconnect its financial history. Update its date, status or item details without changing its identity.",
+        }, { status: 409 });
+      }
+    }
     const { data: items, error: itemsError } = await supabase.from("order_items")
       .select("id").eq("order_id", id).eq("workspace_id", workspaceId);
     if (itemsError) throw new Error(itemsError.message);
@@ -75,7 +89,19 @@ export async function PATCH(request: Request, context: Context) {
     const itemResult = items?.[0]?.id
       ? await supabase.from("order_items").update(itemPayload).eq("id", items[0].id).eq("workspace_id", workspaceId)
       : await supabase.from("order_items").insert(itemPayload);
-    if (itemResult.error) throw new Error(itemResult.error.message);
+    if (itemResult.error) {
+      const { error: rollbackError } = await supabase.from("orders").update({
+        marketplace_id: current.marketplace_id,
+        external_order_id: current.external_order_id,
+        order_date: current.order_date,
+        status: current.status,
+        gross_amount_paise: current.gross_amount_paise,
+      }).eq("id", id).eq("workspace_id", workspaceId);
+      if (rollbackError) {
+        throw new Error(`Order item save failed: ${itemResult.error.message}. Restoring the order also failed: ${rollbackError.message}. Order ${id} may need review.`);
+      }
+      throw new Error(`Order item save failed; the order changes were rolled back. ${itemResult.error.message}`);
+    }
     return NextResponse.json({ success: true, id });
   } catch (error) {
     const message = errorMessage(error);
@@ -87,6 +113,22 @@ export async function DELETE(_request: Request, context: Context) {
   try {
     const { id } = await context.params;
     const { supabase, workspaceId } = await getImportContext();
+    const { data: order, error: lookupError } = await supabase.from("orders")
+      .select("id,marketplace_id,external_order_id")
+      .eq("id", id).eq("workspace_id", workspaceId).maybeSingle();
+    if (lookupError) throw new Error(lookupError.message);
+    if (!order) return NextResponse.json({ error: "Order not found in this workspace." }, { status: 404 });
+    const { count, error: paymentError } = await supabase.from("order_payments")
+      .select("external_order_id", { count: "exact", head: true })
+      .eq("workspace_id", workspaceId)
+      .eq("marketplace_id", order.marketplace_id)
+      .eq("external_order_id", order.external_order_id);
+    if (paymentError) throw new Error(paymentError.message);
+    if ((count || 0) > 0) {
+      return NextResponse.json({
+        error: "This order has linked marketplace payment records and cannot be deleted. Keep the financial history intact and correct the order details instead.",
+      }, { status: 409 });
+    }
     const { data, error } = await supabase.from("orders").delete()
       .eq("id", id).eq("workspace_id", workspaceId).select("id").maybeSingle();
     if (error) throw new Error(error.message);

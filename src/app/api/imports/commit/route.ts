@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
-import { parseMarketplaceFile, type ParsedImport, type ParsedOrder } from "@/lib/imports/parser";
+import { parseMarketplaceFile, type ParsedImport, type ParsedOrderItem } from "@/lib/imports/parser";
 import { errorMessage, getImportContext } from "@/lib/imports/server";
 
 export const runtime = "nodejs";
@@ -11,17 +11,17 @@ const chunks = <T,>(items: T[], size = 100) => {
   return result;
 };
 const normalize = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
-const orderItemPayload = (row: ParsedOrder, orderId: string, workspaceId: string, skuMap: Map<string, string>, existing?: { id: string; sku_id: string | null; external_sku: string | null }) => {
-  const skuId = skuMap.get(normalize(row.sku)) || existing?.sku_id || null;
+const orderItemPayload = (item: ParsedOrderItem, orderId: string, workspaceId: string, skuMap: Map<string, string>, existing?: { id: string; sku_id: string | null; external_sku: string | null }) => {
+  const skuId = skuMap.get(normalize(item.sku)) || existing?.sku_id || null;
   return {
     ...(existing?.id ? { id: existing.id } : {}),
     workspace_id: workspaceId,
     order_id: orderId,
     sku_id: skuId,
-    external_sku: row.sku || existing?.external_sku || null,
-    quantity: row.quantity,
-    unit_price_paise: row.unitPricePaise,
-    total_price_paise: row.grossAmountPaise,
+    external_sku: item.sku || existing?.external_sku || null,
+    quantity: item.quantity,
+    unit_price_paise: item.unitPricePaise,
+    total_price_paise: item.grossAmountPaise,
   };
 };
 
@@ -57,8 +57,35 @@ export async function POST(request: Request) {
       .from("import_jobs").select("id,status")
       .eq("workspace_id", workspaceId).eq("file_sha256", fileSha256).eq("report_type", parsed.reportType).maybeSingle();
     if (previousError) throw new Error(previousError.message);
-    if (previous?.status === "completed") {
+    if (previous?.status === "completed" && parsed.reportType !== "orders") {
       return NextResponse.json({ alreadyImported: true, jobId: previous.id, message: "This exact file has already been imported. No rows were changed." });
+    }
+    // Completed Orders CSVs may be safely replayed: this repairs historical orders
+    // whose order_items were missed by an earlier importer run. The upserts below
+    // are idempotent and use the original import job rather than creating duplicates.
+    if (previous?.status === "validating" || previous?.status === "importing") {
+      return NextResponse.json({ error: "This file already has an import in progress. Refresh import history before retrying." }, { status: 409 });
+    }
+
+    const paymentKeys = new Set<string>();
+    const duplicatePaymentRows = parsed.payments.reduce((count, row) => {
+      const key = [row.externalOrderId, row.externalItemId || "", row.lineType].join("::");
+      if (paymentKeys.has(key)) return count + 1;
+      paymentKeys.add(key);
+      return count;
+    }, 0);
+    const orderKeys = new Set<string>();
+    const duplicateOrderRows = parsed.orders.reduce((count, row) => {
+      if (orderKeys.has(row.externalOrderId)) return count + 1;
+      orderKeys.add(row.externalOrderId);
+      return count;
+    }, 0) + parsed.errors.filter((message) => /duplicate order_id/i.test(message)).length;
+    const duplicateRows = duplicatePaymentRows + duplicateOrderRows;
+    if (duplicateRows > 0) {
+      return NextResponse.json({
+        error: `Import stopped: ${duplicateRows} duplicate order/payment keys were found inside this file. Correct the source report and preview it again; no records were written.`,
+        duplicateRows,
+      }, { status: 422 });
     }
 
     const validRows = Math.max(0, parsed.rowCount - parsed.errors.length);
@@ -97,6 +124,7 @@ export async function POST(request: Request) {
     const rows = parsed.orders;
     let createdOrders = 0;
     const orderIds = new Map<string, string>();
+    const externalIds = [...new Set(rows.map((row) => row.externalOrderId))];
     const orderPayloads = rows.map((row) => ({
       workspace_id: workspaceId,
       marketplace_id: marketplace.id,
@@ -142,10 +170,25 @@ export async function POST(request: Request) {
       for (const [id, orderId] of existingOrders) orderIds.set(id, orderId);
     }
 
+    // A successful order upsert must always resolve every external order ID before
+    // writing order_items. If PostgREST returns an incomplete representation, recover
+    // the IDs with a workspace-scoped read instead of silently skipping those items.
+    const unresolvedOrderIds = externalIds.filter((externalId) => !orderIds.has(externalId));
+    for (const batch of chunks(unresolvedOrderIds)) {
+      const { data, error } = await supabase.from("orders").select("id,external_order_id")
+        .eq("workspace_id", workspaceId).eq("marketplace_id", marketplace.id)
+        .in("external_order_id", batch);
+      if (error) throw new Error(`Could not resolve imported order IDs before saving items: ${error.message}`);
+      for (const row of data || []) orderIds.set(row.external_order_id, row.id);
+    }
+    const stillUnresolved = externalIds.filter((externalId) => !orderIds.has(externalId));
+    if (stillUnresolved.length) {
+      throw new Error(`Order import stopped before item writes: could not resolve ${stillUnresolved.length} order ID(s). No order items were silently skipped.`);
+    }
+
     const skuResult = await supabase.from("skus").select("id,sku_code").eq("workspace_id", workspaceId);
     if (skuResult.error) throw new Error(skuResult.error.message);
     const skuMap = new Map<string, string>((skuResult.data || []).map((sku) => [normalize(sku.sku_code), sku.id] as [string, string]));
-    const externalIds = [...new Set(rows.map((row) => row.externalOrderId))];
     const dbOrderIds = externalIds.map((id) => orderIds.get(id)).filter((id): id is string => Boolean(id));
     const existingItems = new Map<string, Array<{ id: string; sku_id: string | null; external_sku: string | null }>>();
     for (const batch of chunks(dbOrderIds)) {
@@ -158,10 +201,20 @@ export async function POST(request: Request) {
     const itemPayloads = rows.flatMap((row) => {
       const orderId = orderIds.get(row.externalOrderId);
       if (!orderId) return [];
-      const existing = (existingItems.get(orderId) || []).find((item) =>
-        !usedItemIds.has(item.id) && normalize(item.external_sku || "") === normalize(row.sku || ""));
-      if (existing) usedItemIds.add(existing.id);
-      return [orderItemPayload(row, orderId, workspaceId, skuMap, existing)];
+      const items: ParsedOrderItem[] = row.items?.length ? row.items : [{
+        productTitle: row.productTitle,
+        sku: row.sku,
+        quantity: row.quantity,
+        unitPricePaise: row.unitPricePaise,
+        grossAmountPaise: row.grossAmountPaise,
+        rawData: row.rawData,
+      }];
+      return items.map((item) => {
+        const existing = (existingItems.get(orderId) || []).find((candidate) =>
+          !usedItemIds.has(candidate.id) && normalize(candidate.external_sku || "") === normalize(item.sku || ""));
+        if (existing) usedItemIds.add(existing.id);
+        return orderItemPayload(item, orderId, workspaceId, skuMap, existing);
+      });
     });
     for (const batch of chunks(itemPayloads)) {
       const { error } = await supabase.from("order_items").upsert(batch, { onConflict: "id" });

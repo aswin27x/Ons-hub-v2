@@ -161,3 +161,8 @@
 .profit-subheading{margin-top:4px}
 @media(max-width:760px){.profit-range-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.profit-chart-grid{grid-template-columns:1fr}.profit-chart-card{padding:13px}.profit-bars{gap:4px}.profit-bar-column small{font-size:8px}}
 @media(max-width:420px){.profit-filters label{flex:1;min-width:calc(50% - 8px)}.profit-range-kpis b{font-size:17px}.profit-chart-card{padding:11px}}
+
+
+/* Milestone 7 import intelligence */
+.import-history-filters{display:grid;grid-template-columns:minmax(180px,1fr) 160px 180px;gap:8px;margin:0 0 12px}.import-history-filters input,.import-history-filters select{width:100%;min-width:0;height:36px;border:1px solid var(--line);border-radius:7px;background:#fff;color:#536074;padding:0 10px;font-size:10px;outline:none}.import-history-filters input:focus,.import-history-filters select:focus{border-color:var(--purple);box-shadow:0 0 0 2px #6558d31a}
+@media(max-width:700px){.import-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.import-history-filters{grid-template-columns:1fr 1fr}.import-history-filters input{grid-column:1/-1}.import-history-panel{padding:15px}.import-preview-actions{flex-wrap:wrap}.import-preview-actions button{flex:1}}

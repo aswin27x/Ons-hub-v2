@@ -13,6 +13,9 @@ type Preview = {
   uniqueOrders: number;
   paymentRows: number;
   settlementCount: number;
+  duplicateTransactions: number;
+  existingTransactions: number;
+  importInProgress: boolean;
   totals: { salePaise: number; refundPaise: number; feesPaise: number; netPaise: number };
   settlementNetPaise: number;
   controlDifferencePaise: number;
@@ -55,6 +58,9 @@ export default function ImportWorkspace() {
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [historyQuery, setHistoryQuery] = useState("");
+  const [historyStatus, setHistoryStatus] = useState("all");
+  const [historyMarketplace, setHistoryMarketplace] = useState("all");
 
   const loadHistory = useCallback(async () => {
     setLoadingHistory(true);
@@ -71,6 +77,14 @@ export default function ImportWorkspace() {
   }, []);
 
   useEffect(() => { void loadHistory(); }, [loadHistory]);
+
+  const filteredHistory = history.filter((job) => {
+    const query = historyQuery.trim().toLowerCase();
+    const matchesQuery = !query || job.file_name.toLowerCase().includes(query);
+    const matchesStatus = historyStatus === "all" || job.status === historyStatus;
+    const matchesMarketplace = historyMarketplace === "all" || job.marketplaces?.code === historyMarketplace;
+    return matchesQuery && matchesStatus && matchesMarketplace;
+  });
 
   async function chooseFile(nextFile: File | null) {
     setFile(nextFile);
@@ -152,11 +166,16 @@ export default function ImportWorkspace() {
         <span className={`import-detected ${preview.alreadyImported ? "is-duplicate" : ""}`}>{preview.alreadyImported ? "Already imported" : `${marketplaceLabel(preview.marketplace)} detected`}</span>
       </div>
       {preview.alreadyImported && <div className="import-message import-message-warning">This exact file is already marked completed. No duplicate rows will be created.</div>}
+      {preview.importInProgress && <div className="import-message import-message-warning">An import of this exact file is already running. Refresh import history before retrying.</div>}
+      {preview.existingTransactions > 0 && <div className="import-message import-message-warning">Some orders or payment transactions already exist. Matching records will be updated, not inserted as new copies.</div>}
+      {preview.duplicateTransactions > 0 && <div className="import-message import-message-warning">Repeated order or payment keys were found inside this file. Import is blocked to prevent one transaction from overwriting another. Correct the source report and upload it again.</div>}
       <div className="import-stat-grid">
         <div><small>Report rows</small><b>{preview.rowCount.toLocaleString("en-IN")}</b></div>
         <div><small>Valid rows</small><b>{preview.validRows.toLocaleString("en-IN")}</b></div>
         <div><small>Unique orders</small><b>{preview.uniqueOrders.toLocaleString("en-IN")}</b></div>
         <div><small>Validation issues</small><b className={preview.errorCount ? "import-number-warning" : ""}>{preview.errorCount.toLocaleString("en-IN")}</b></div>
+        <div><small>Duplicate rows</small><b className={preview.duplicateTransactions ? "import-number-warning" : ""}>{preview.duplicateTransactions.toLocaleString("en-IN")}</b></div>
+        <div><small>Existing records</small><b>{preview.existingTransactions.toLocaleString("en-IN")}</b></div>
       </div>
       {preview.reportType === "payments" && <div className="import-totals">
         <h3>Payment control totals</h3>
@@ -188,8 +207,13 @@ export default function ImportWorkspace() {
 
     <section className="panel import-history-panel">
       <div className="panel-heading"><div><h2>Import history</h2><p>Latest 30 files processed in this workspace</p></div><button className="text-link" onClick={() => void loadHistory()}>↻ Refresh</button></div>
-      {loadingHistory ? <div className="small-empty">Loading import history…</div> : history.length === 0 ? <div className="small-empty">No imports yet. Your first report will appear here.</div> : <div className="import-table-wrap"><table><thead><tr><th>File</th><th>Marketplace</th><th>Type</th><th>Rows</th><th>Issues</th><th>Status</th><th>Imported</th></tr></thead><tbody>
-        {history.map((job) => <tr key={job.id}><td><b>{job.file_name}</b><small>{dateTime(job.created_at)}</small>{job.status === "failed" && <small className="error-state">{failureSummary(job)}</small>}</td><td>{job.marketplaces?.display_name || "—"}</td><td>{reportLabel(job.report_type)}</td><td>{job.row_count.toLocaleString("en-IN")}</td><td>{job.error_count}</td><td><span className={`import-history-status history-${job.status}`}>{statusLabel(job.status)}</span></td><td>{job.imported_count.toLocaleString("en-IN")}</td></tr>)}
+      <div className="import-history-filters">
+        <input aria-label="Search import files" placeholder="Search file name…" value={historyQuery} onChange={(event) => setHistoryQuery(event.target.value)} />
+        <select aria-label="Filter import status" value={historyStatus} onChange={(event) => setHistoryStatus(event.target.value)}><option value="all">All statuses</option><option value="completed">Completed</option><option value="failed">Failed</option><option value="importing">Importing</option><option value="validating">Validating</option></select>
+        <select aria-label="Filter marketplace" value={historyMarketplace} onChange={(event) => setHistoryMarketplace(event.target.value)}><option value="all">All marketplaces</option><option value="amazon">Amazon</option><option value="flipkart">Flipkart</option><option value="meesho">Meesho</option></select>
+      </div>
+      {loadingHistory ? <div className="small-empty">Loading import history…</div> : history.length === 0 ? <div className="small-empty">No imports yet. Your first report will appear here.</div> : filteredHistory.length === 0 ? <div className="small-empty">No import files match these filters.</div> : <div className="import-table-wrap"><table><thead><tr><th>File</th><th>Marketplace</th><th>Type</th><th>Rows</th><th>Issues</th><th>Status</th><th>Imported</th></tr></thead><tbody>
+        {filteredHistory.map((job) => <tr key={job.id}><td><b>{job.file_name}</b><small>{dateTime(job.created_at)}</small>{job.status === "failed" && <small className="error-state">{failureSummary(job)}</small>}</td><td>{job.marketplaces?.display_name || "—"}</td><td>{reportLabel(job.report_type)}</td><td>{job.row_count.toLocaleString("en-IN")}</td><td>{job.error_count}</td><td><span className={`import-history-status history-${job.status}`}>{statusLabel(job.status)}</span></td><td>{job.imported_count.toLocaleString("en-IN")}</td></tr>)}
       </tbody></table></div>}
     </section>
     <p className="import-footnote">Amounts are converted to paise row by row. Original source columns are retained in raw_data. Your existing database structure and RLS policies are used as-is.</p>

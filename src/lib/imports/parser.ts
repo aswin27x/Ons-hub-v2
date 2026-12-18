@@ -2,6 +2,14 @@ import * as XLSX from "xlsx";
 
 export type ImportMarketplace = "flipkart" | "meesho" | "amazon";
 export type ImportReportType = "orders" | "payments";
+export type ParsedOrderItem = {
+  productTitle: string;
+  sku: string;
+  quantity: number;
+  unitPricePaise: number;
+  grossAmountPaise: number;
+  rawData: Record<string, unknown>;
+};
 export type ParsedOrder = {
   externalOrderId: string;
   orderDate: string | null;
@@ -12,6 +20,7 @@ export type ParsedOrder = {
   quantity: number;
   unitPricePaise: number;
   rawData: Record<string, unknown>;
+  items?: ParsedOrderItem[];
 };
 export type ParsedPayment = {
   externalOrderId: string;
@@ -225,23 +234,54 @@ function parseFlipkartOrders(text: string): ParsedImport {
   if (headerIndex < 0) throw new Error("This CSV does not look like a Flipkart Orders report. Required columns include order_id, ordered_on and order_state.");
   const headers = rows[headerIndex].map(clean);
   const data = rows.slice(headerIndex + 1).filter((values) => values.some((value) => clean(value) !== ""));
-  const errors: string[] = [], orders: ParsedOrder[] = [];
-  const seen = new Set<string>();
+  const errors: string[] = [];
+  const ordersById = new Map<string, ParsedOrder>();
   for (let index = 0; index < data.length; index++) {
     const raw = asRecord(headers, data[index]);
     const orderId = pick(raw, "order_id", "order id");
     if (!orderId) { errors.push(`Row ${headerIndex + index + 2}: missing order_id`); continue; }
-    if (seen.has(orderId)) { errors.push(`Row ${headerIndex + index + 2}: duplicate order_id ${orderId} inside this file`); continue; }
-    seen.add(orderId);
     const date = excelDate(pick(raw, "ordered_on", "order date"));
-    const amount = paise(pick(raw, "invoice_amount", "invoice amount"));
     const quantity = Math.max(1, Math.round(numeric(pick(raw, "quantity")) || 1));
-    orders.push({
+    const invoiceAmount = pick(raw, "invoice_amount", "invoice amount");
+    const sellingPricePerItem = pick(raw, "selling price per item", "selling price");
+    // Flipkart's standard Orders export uses Selling Price Per Item, not invoice_amount.
+    // Treat that column as a unit price and extend it by quantity; invoice_amount remains
+    // a line-total fallback for alternate report variants.
+    const amount = sellingPricePerItem
+      ? paise(sellingPricePerItem) * quantity
+      : paise(invoiceAmount);
+    const productTitle = pick(raw, "product", "product name");
+    const sku = pick(raw, "sku", "seller sku");
+    const item: ParsedOrderItem = {
+      productTitle, sku, quantity, grossAmountPaise: amount,
+      unitPricePaise: Math.round(amount / quantity), rawData: raw,
+    };
+    const existing = ordersById.get(orderId);
+    if (existing) {
+      existing.grossAmountPaise += amount;
+      existing.quantity += quantity;
+      existing.unitPricePaise = Math.round(existing.grossAmountPaise / Math.max(1, existing.quantity));
+      existing.items ||= [];
+      const itemKey = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
+      const sameItem = existing.items.find((candidate) => itemKey(candidate.sku || candidate.productTitle) === itemKey(sku || productTitle));
+      if (sameItem) {
+        sameItem.quantity += quantity;
+        sameItem.grossAmountPaise += amount;
+        sameItem.unitPricePaise = Math.round(sameItem.grossAmountPaise / Math.max(1, sameItem.quantity));
+        sameItem.rawData = { ...sameItem.rawData, additional_rows: [...(Array.isArray(sameItem.rawData.additional_rows) ? sameItem.rawData.additional_rows : []), raw] };
+      } else {
+        existing.items.push(item);
+      }
+      existing.rawData = { ...existing.rawData, additional_rows: [...(Array.isArray(existing.rawData.additional_rows) ? existing.rawData.additional_rows : []), raw] };
+      continue;
+    }
+    ordersById.set(orderId, {
       externalOrderId: orderId, orderDate: indiaTimestamp(date), status: statusOf(pick(raw, "order_state", "order state")),
-      grossAmountPaise: amount, productTitle: pick(raw, "product", "product name"), sku: pick(raw, "sku", "seller sku"),
-      quantity, unitPricePaise: Math.round(amount / quantity), rawData: raw,
+      grossAmountPaise: amount, productTitle, sku, quantity,
+      unitPricePaise: Math.round(amount / quantity), rawData: raw, items: [item],
     });
   }
+  const orders = [...ordersById.values()];
   const result: ParsedImport = { marketplace: "flipkart", reportType: "orders", rowCount: data.length, orders, payments: [], settlements: [], totals: { salePaise: orders.reduce((s, r) => s + r.grossAmountPaise, 0), refundPaise: 0, feesPaise: 0, netPaise: 0 }, errors, warnings: [], sample: [] };
   result.sample = makeSample(orders, []);
   return result;

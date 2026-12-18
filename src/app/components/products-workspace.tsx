@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { timedApiFetch } from "@/lib/client-api-performance";
 
 type Product = { id: string; title: string; brand: string | null; category: string | null; hsn_code: string | null; gst_rate: number | null; active: boolean };
 type Performance = { units: number; orders: number; settled_orders: number; returned_orders: number; return_rate_pct: number | null; profit_paise: number; margin_pct: number | null; cost_missing: boolean } | null;
@@ -23,7 +24,7 @@ export default function ProductsWorkspace() {
     setLoading(true);
     setError("");
     try {
-      const response = await fetch("/api/products", { cache: "no-store" });
+      const response = await timedApiFetch("/api/products", { cache: "no-store" });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Could not load product costs.");
       setItems(payload.items || []);
@@ -68,7 +69,7 @@ export default function ProductsWorkspace() {
     setError("");
     setNotice("");
     try {
-      const response = await fetch("/api/products", {
+      const response = await timedApiFetch("/api/products", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ skuId: editing.id, unitCostPaise: Math.round(unitCost * 100), packingCostPaise: Math.round(packingCost * 100), productId: editing.product?.id || null, productTitle: editing.product ? form.productTitle.trim() : null }),

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { errorMessage, getImportContext } from "@/lib/imports/server";
+import { createApiPerformance } from "@/lib/api-performance";
 
 const allowedTypes = new Set(["purchase", "adjustment", "damage"]);
 const safeInteger = (value: unknown) => {
@@ -7,30 +8,36 @@ const safeInteger = (value: unknown) => {
   return Number.isSafeInteger(parsed) && Math.abs(parsed) <= 2147483647 ? parsed : null;
 };
 
+export const preferredRegion = "bom1";
+
 export async function GET() {
+  const perf = createApiPerformance("/api/inventory");
   try {
     const { supabase, workspaceId } = await getImportContext();
+    perf.mark("auth_workspace");
     const [skus, movements] = await Promise.all([
       supabase.from("skus").select("id,product_id,sku_code,title").eq("workspace_id", workspaceId).order("sku_code"),
       supabase.from("inventory_movements").select("id,sku_id,movement_type,quantity_delta,reference,notes,created_at").eq("workspace_id", workspaceId).order("created_at", { ascending: false }).limit(100),
     ]);
     if (skus.error) throw new Error(skus.error.message);
     if (movements.error) throw new Error(movements.error.message);
+    perf.mark("sku_movement_queries");
     const productIds = [...new Set((skus.data || []).map((sku) => sku.product_id).filter(Boolean))];
     const { data: products, error: productsError } = productIds.length
       ? await supabase.from("products").select("id,title").eq("workspace_id", workspaceId).in("id", productIds)
       : { data: [], error: null };
     if (productsError) throw new Error(productsError.message);
+    perf.mark("product_labels_query");
     const productMap = new Map((products || []).map((product) => [product.id, product.title]));
     const enrichedSkus = (skus.data || []).map((sku) => ({ ...sku, product_title: sku.product_id ? productMap.get(sku.product_id) || null : null }));
     const skuMap = new Map(enrichedSkus.map((sku) => [sku.id, sku]));
-    return NextResponse.json({
+    return perf.finish(NextResponse.json({
       skus: enrichedSkus,
       movements: (movements.data || []).map((movement) => ({ ...movement, sku: skuMap.get(movement.sku_id) || null })),
-    });
+    }));
   } catch (error) {
     const message = errorMessage(error);
-    return NextResponse.json({ error: message }, { status: /sign in|workspace|auth session|unauthorized/i.test(message) ? 401 : 500 });
+    return perf.finish(NextResponse.json({ error: message }, { status: /sign in|workspace|auth session|unauthorized/i.test(message) ? 401 : 500 }), error);
   }
 }
 

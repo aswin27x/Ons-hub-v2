@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { errorMessage, getImportContext } from "@/lib/imports/server";
+import { createApiPerformance } from "@/lib/api-performance";
 
 const normalizeText = (value: unknown) => String(value ?? "").trim();
 const positiveInt = (value: unknown) => {
@@ -32,9 +33,13 @@ async function validateReferences(supabase: Awaited<ReturnType<typeof getImportC
   }
 }
 
+export const preferredRegion = "bom1";
+
 export async function GET(request: Request) {
+  const perf = createApiPerformance("/api/orders");
   try {
     const { supabase, workspaceId } = await getImportContext();
+    perf.mark("auth_workspace");
     const url = new URL(request.url);
     const search = normalizeText(url.searchParams.get("q"));
     const marketplaceId = normalizeText(url.searchParams.get("marketplace"));
@@ -48,6 +53,7 @@ export async function GET(request: Request) {
     if (search) query = query.ilike("external_order_id", `%${search.replace(/[%_,]/g, " ")}%`);
     const { data: orders, error } = await query;
     if (error) throw new Error(error.message);
+    perf.mark("orders_query");
     const ids = (orders || []).map((order) => order.id);
     const [marketplacesResult, itemsResult, skusResult] = await Promise.all([
       supabase.from("marketplaces").select("id,code,display_name").eq("workspace_id", workspaceId),
@@ -57,6 +63,7 @@ export async function GET(request: Request) {
     if (marketplacesResult.error) throw new Error(marketplacesResult.error.message);
     if (itemsResult.error) throw new Error(itemsResult.error.message);
     if (skusResult.error) throw new Error(skusResult.error.message);
+    perf.mark("related_data_queries");
     const marketplaceMap = new Map((marketplacesResult.data || []).map((item) => [item.id, item]));
     const skuMap = new Map((skusResult.data || []).map((item) => [item.id, item]));
     const itemsByOrder = new Map<string, typeof itemsResult.data>();
@@ -69,10 +76,10 @@ export async function GET(request: Request) {
         sku: item.sku_id ? skuMap.get(item.sku_id) || null : null,
       })),
     }));
-    return NextResponse.json({ orders: result, marketplaces: marketplacesResult.data || [], skus: skusResult.data || [], total: result.length, limit: 150 });
+    return perf.finish(NextResponse.json({ orders: result, marketplaces: marketplacesResult.data || [], skus: skusResult.data || [], total: result.length, limit: 150 }));
   } catch (error) {
     const message = errorMessage(error);
-    return NextResponse.json({ error: message }, { status: /sign in|workspace|auth session|unauthorized/i.test(message) ? 401 : 500 });
+    return perf.finish(NextResponse.json({ error: message }, { status: /sign in|workspace|auth session|unauthorized/i.test(message) ? 401 : 500 }), error);
   }
 }
 

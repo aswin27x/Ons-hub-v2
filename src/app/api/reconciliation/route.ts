@@ -21,22 +21,39 @@ type ReconciliationRow = {
 export async function GET() {
   try {
     const { supabase, workspaceId } = await getImportContext();
-    const [marketplacesResult, paymentsResult, settlementsResult] = await Promise.all([
+    const pageSize = 1000;
+    const fetchAllPayments = async () => {
+      const rows: Array<{ marketplace_id: string | null; due_date: string | null; net_settlement_paise: number | null }> = [];
+      for (let offset = 0; ; offset += pageSize) {
+        const { data, error } = await supabase.from("order_payments")
+          .select("marketplace_id,due_date,net_settlement_paise")
+          .eq("workspace_id", workspaceId)
+          .order("due_date", { ascending: false })
+          .range(offset, offset + pageSize - 1);
+        if (error) throw new Error(error.message);
+        rows.push(...(data || []));
+        if (!data || data.length < pageSize) return rows;
+      }
+    };
+    const fetchAllSettlements = async () => {
+      const rows: Array<{ id: string; marketplace_id: string | null; payout_date: string | null; net_amount_paise: number | null; gross_amount_paise: number | null; deductions_paise: number | null; external_settlement_id: string | null }> = [];
+      for (let offset = 0; ; offset += pageSize) {
+        const { data, error } = await supabase.from("settlements")
+          .select("id,marketplace_id,payout_date,net_amount_paise,gross_amount_paise,deductions_paise,external_settlement_id")
+          .eq("workspace_id", workspaceId)
+          .order("payout_date", { ascending: false })
+          .range(offset, offset + pageSize - 1);
+        if (error) throw new Error(error.message);
+        rows.push(...(data || []));
+        if (!data || data.length < pageSize) return rows;
+      }
+    };
+    const [marketplacesResult, payments, settlements] = await Promise.all([
       supabase.from("marketplaces").select("id,code,display_name").eq("workspace_id", workspaceId),
-      supabase.from("order_payments")
-        .select("marketplace_id,due_date,net_settlement_paise")
-        .eq("workspace_id", workspaceId)
-        .order("due_date", { ascending: false })
-        .limit(2000),
-      supabase.from("settlements")
-        .select("id,marketplace_id,payout_date,net_amount_paise,gross_amount_paise,deductions_paise,external_settlement_id")
-        .eq("workspace_id", workspaceId)
-        .order("payout_date", { ascending: false })
-        .limit(2000),
+      fetchAllPayments(),
+      fetchAllSettlements(),
     ]);
-    for (const result of [marketplacesResult, paymentsResult, settlementsResult]) {
-      if (result.error) throw new Error(result.error.message);
-    }
+    if (marketplacesResult.error) throw new Error(marketplacesResult.error.message);
 
     const marketplaceMap = new Map((marketplacesResult.data || []).map((item) => [
       item.id,
@@ -71,12 +88,12 @@ export async function GET() {
       return row;
     };
 
-    for (const payment of paymentsResult.data || []) {
+    for (const payment of payments) {
       const row = getGroup(payment.marketplace_id, payment.due_date);
       row.paymentRows += 1;
       row.paymentNetPaise += Number(payment.net_settlement_paise || 0);
     }
-    for (const settlement of settlementsResult.data || []) {
+    for (const settlement of settlements) {
       const row = getGroup(settlement.marketplace_id, settlement.payout_date);
       row.settlementRows += 1;
       row.settlementNetPaise += Number(settlement.net_amount_paise || 0);

@@ -65,22 +65,30 @@ export default function Home() {
   },[]);
   useEffect(() => {
     let alive = true;
-    const supabase = createClient();
     async function start() {
       try {
-        const { data, error: authError } = await supabase.auth.getUser();
-        if (authError) throw authError;
-        if (!data.user) { router.replace("/auth"); return; }
-        const response = await fetch("/api/workspace");
+        // The server endpoint validates the session; avoid a second sequential auth request.
+        // Start both requests together, but don't hold the entire app shell
+        // behind the workspace lookup. Each data API still enforces its own auth.
+        const workspaceRequest = fetch("/api/workspace", { cache: "no-store" });
+        void loadOverview();
+        if (alive) setReady(true);
+        const response = await workspaceRequest;
         const payload = await response.json();
-        if (!response.ok) throw new Error(payload.error || "Could not load your workspace.");
-        if (alive) { setWorkspace(payload.workspace); await loadOverview(); }
+        if (!response.ok) {
+          if (response.status === 401) { router.replace("/auth"); return; }
+          throw new Error(payload.error || "Could not load your workspace.");
+        }
+        if (alive) setWorkspace(payload.workspace);
       } catch (e) {
         if (alive) setError(e instanceof Error ? e.message : "Could not initialize your workspace.");
       } finally { if (alive) setReady(true); }
     }
     void start();
-    const { data: listener } = supabase.auth.onAuthStateChange((_event,session) => { if (!session) router.replace("/auth"); });
+    const { data: listener } = createClient().auth.onAuthStateChange((event) => {
+      // INITIAL_SESSION may briefly be null while persisted auth is being restored.
+      if (event === "SIGNED_OUT") router.replace("/auth");
+    });
     return () => { alive = false; listener.subscription.unsubscribe(); };
   },[router,loadOverview]);
   async function signOut() {
