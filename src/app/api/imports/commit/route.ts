@@ -57,9 +57,12 @@ export async function POST(request: Request) {
       .from("import_jobs").select("id,status")
       .eq("workspace_id", workspaceId).eq("file_sha256", fileSha256).eq("report_type", parsed.reportType).maybeSingle();
     if (previousError) throw new Error(previousError.message);
-    if (previous?.status === "completed") {
+    if (previous?.status === "completed" && parsed.reportType !== "orders") {
       return NextResponse.json({ alreadyImported: true, jobId: previous.id, message: "This exact file has already been imported. No rows were changed." });
     }
+    // Completed Orders CSVs may be safely replayed: this repairs historical orders
+    // whose order_items were missed by an earlier importer run. The upserts below
+    // are idempotent and use the original import job rather than creating duplicates.
     if (previous?.status === "validating" || previous?.status === "importing") {
       return NextResponse.json({ error: "This file already has an import in progress. Refresh import history before retrying." }, { status: 409 });
     }
