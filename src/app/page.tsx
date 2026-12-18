@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Activity, AlertTriangle, Archive, ArrowDownToLine, BarChart3, Boxes, ChevronLeft, ChevronRight, CircleDollarSign, ClipboardList, LayoutDashboard, Package, Settings, ShoppingCart, SlidersHorizontal, Wallet, X, Search, type LucideIcon } from "lucide-react";
+import { Activity, Archive, BarChart3, Boxes, ChevronLeft, ChevronRight, CircleDollarSign, ClipboardList, LayoutDashboard, LogOut, Package, Settings, ShoppingCart, Wallet, X, Search, type LucideIcon } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import ImportWorkspace from "@/app/components/import-workspace";
 import OrdersWorkspace from "@/app/components/orders-workspace";
@@ -137,7 +137,7 @@ export default function Home() {
         <div className="workspace-avatar">O</div>
         <div className="workspace-copy"><b>{workspace?.name || "ONS Workspace"}</b><small>Seller workspace</small></div>
       </div>
-      <label className="sidebar-search">
+      <label className="sidebar-search" title={sidebarCollapsed?"Search pages":undefined}>
         <Search size={16} aria-hidden="true"/>
         <input value={navQuery} onChange={event=>setNavQuery(event.target.value)} placeholder="Search pages..." aria-label="Search navigation"/>
         {navQuery&&<button type="button" aria-label="Clear search" onClick={()=>setNavQuery("")}>×</button>}
@@ -163,7 +163,7 @@ export default function Home() {
         <div className="profile">
           <div className="profile-avatar">A</div>
           <div className="profile-copy"><b>Account</b><small>Signed in</small></div>
-          <button className="signout-button" onClick={()=>void signOut()} title="Sign out" aria-label="Sign out"><ArrowDownToLine size={15}/><span>Sign out</span></button>
+          <button className="signout-button" onClick={()=>void signOut()} title="Sign out" aria-label="Sign out"><LogOut size={15}/><span>Sign out</span></button>
         </div>
       </div>
     </aside>
