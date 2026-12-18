@@ -166,7 +166,7 @@ export default function Home() {
           <button className="signout-button" onClick={()=>void signOut()} title="Sign out" aria-label="Sign out"><ArrowDownToLine size={15}/><span>Sign out</span></button>
         </div>
       </div>
-    </aside>ide>
+    </aside>
     {mobileOpen&&<button className="scrim" aria-label="Close navigation" onClick={()=>setMobileOpen(false)}/>}
     <section className="main-area">
       <header className="topbar"><div className="top-left"><button className="menu-button" aria-label="Open navigation" onClick={()=>setMobileOpen(true)}>☰</button><div className="breadcrumbs">Workspace&nbsp; / &nbsp;<b>{active}</b></div></div><div className="top-actions"><span className="top-date">{data?.today?shortDate(data.today):"Today"}</span><div className="top-avatar">A</div></div></header>
