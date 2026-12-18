@@ -124,6 +124,7 @@ export async function POST(request: Request) {
     const rows = parsed.orders;
     let createdOrders = 0;
     const orderIds = new Map<string, string>();
+    const externalIds = [...new Set(rows.map((row) => row.externalOrderId))];
     const orderPayloads = rows.map((row) => ({
       workspace_id: workspaceId,
       marketplace_id: marketplace.id,
@@ -188,7 +189,6 @@ export async function POST(request: Request) {
     const skuResult = await supabase.from("skus").select("id,sku_code").eq("workspace_id", workspaceId);
     if (skuResult.error) throw new Error(skuResult.error.message);
     const skuMap = new Map<string, string>((skuResult.data || []).map((sku) => [normalize(sku.sku_code), sku.id] as [string, string]));
-    const externalIds = [...new Set(rows.map((row) => row.externalOrderId))];
     const dbOrderIds = externalIds.map((id) => orderIds.get(id)).filter((id): id is string => Boolean(id));
     const existingItems = new Map<string, Array<{ id: string; sku_id: string | null; external_sku: string | null }>>();
     for (const batch of chunks(dbOrderIds)) {
